@@ -1,5 +1,8 @@
 // NorthGate homepage: preview interactions, reveals, and the Three.js + GSAP scene.
 const root = document.documentElement;
+// Same rule as boot.js: reduced motion wins, except ?motion=on (review) and ?motion=off.
+const FORCE = (location.search.match(/[?&]motion=(on|off)/) || [])[1];
+const REDUCE = FORCE === 'off' || (FORCE !== 'on' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 // ---------------- dashboard preview (delivery disabled) ----------------
 (function preview() {
@@ -44,6 +47,109 @@ const root = document.documentElement;
     });
   }, { rootMargin: '0px 0px -12% 0px' });
   items.forEach((el) => io.observe(el));
+})();
+
+// ---------------- header: solid on scroll, hides going down, scroll spy and progress ----------------
+(function header() {
+  const bar = document.querySelector('.bar');
+  if (!bar) return;
+  const reduce = REDUCE;
+  const prog = document.createElement('span');
+  prog.className = 'progress';
+  prog.setAttribute('aria-hidden', 'true');
+  bar.appendChild(prog);
+  const links = [...bar.querySelectorAll('nav a[href^="#"]')];
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  let lastY = window.scrollY, ticking = false;
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY, max = document.documentElement.scrollHeight - window.innerHeight;
+    bar.classList.toggle('scrolled', y > 24);
+    // Hide while reading downwards, come back on any upward scroll or when the bar holds focus.
+    if (!reduce && !bar.contains(document.activeElement)) bar.classList.toggle('away', y > 480 && y > lastY + 2 ? true : y < lastY - 2 ? false : bar.classList.contains('away'));
+    lastY = y;
+    prog.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+    const mid = window.innerHeight * 0.4;
+    let current = null;
+    for (const s of sections) { const r = s.getBoundingClientRect(); if (r.top <= mid && r.bottom > mid) current = s.id; }
+    links.forEach((a) => (a.getAttribute('href') === '#' + current ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
+  };
+  window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  bar.addEventListener('focusin', () => bar.classList.remove('away'));
+  update();
+})();
+
+// ---------------- text motion: words rise, numbers count, bars fill, lists stagger ----------------
+(function textMotion() {
+  if (REDUCE || !('IntersectionObserver' in window)) return;
+  root.classList.add('tm');
+  // Split a heading into words (non-breaking spaces stay inside a word) or letters, each in a clipping mask.
+  const split = (el, by = 'word') => {
+    const text = el.textContent;
+    const parts = by === 'letter' ? [...text] : text.split(' ');
+    el.setAttribute('aria-label', text);
+    el.textContent = '';
+    parts.forEach((p, i) => {
+      const w = document.createElement('span');
+      w.className = 'w'; w.setAttribute('aria-hidden', 'true');
+      const inner = document.createElement('span');
+      inner.className = 'wi'; inner.textContent = p;
+      inner.style.setProperty('--i', i);
+      w.appendChild(inner);
+      el.appendChild(w);
+      if (by === 'word' && i < parts.length - 1) el.appendChild(document.createTextNode(' '));
+    });
+    el.classList.add('wsplit');
+  };
+  const h1 = document.querySelector('.hero h1');
+  if (h1) { split(h1); (document.fonts?.ready || Promise.resolve()).then(() => requestAnimationFrame(() => h1.classList.add('in'))); }
+  const heads = [...document.querySelectorAll('main h2')];
+  heads.forEach((h) => split(h));
+  const foot = document.querySelector('.footer-name');
+  if (foot) split(foot, 'letter');
+
+  // Count a number up from zero, keeping any suffix such as %.
+  const count = (el) => {
+    const m = el.textContent.trim().match(/^(\d+)(.*)$/);
+    if (!m) return;
+    const end = Number(m[1]), suffix = m[2], t0 = performance.now(), dur = 1100;
+    el.setAttribute('aria-label', el.textContent.trim());
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(end * e) + suffix;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    el.textContent = '0' + suffix;
+    requestAnimationFrame(step);
+  };
+  const counters = [...document.querySelectorAll('.stat, .pv-total b')];
+
+  // Children of these lists arrive one after another.
+  const lists = [...document.querySelectorAll('.how, .guard ul, .reasons, .checks, .parts')];
+  lists.forEach((l) => [...l.children].forEach((c, i) => c.style.setProperty('--i', i)));
+  lists.forEach((l) => l.classList.add('stagger'));
+
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      const el = en.target;
+      if (counters.includes(el)) count(el);
+      el.classList.add('in');
+      io.unobserve(el);
+    });
+  }, { rootMargin: '0px 0px -15% 0px' });
+  [...heads, ...counters, ...lists, foot].filter(Boolean).forEach((el) => io.observe(el));
+
+  // Main buttons lean toward a fine pointer, then settle.
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.querySelectorAll('.hero .btn, .close .btn').forEach((b) => {
+      b.addEventListener('pointermove', (e) => {
+        const r = b.getBoundingClientRect();
+        b.style.transform = `translate(${((e.clientX - r.left) / r.width - 0.5) * 10}px, ${((e.clientY - r.top) / r.height - 0.5) * 8}px)`;
+      });
+      b.addEventListener('pointerleave', () => { b.style.transform = ''; });
+    });
+  }
 })();
 
 // ---------------- the scene ----------------

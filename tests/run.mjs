@@ -281,6 +281,32 @@ await test('X6', 'Client table fields', 'Rows carry ID, segment, generated join 
   must(rows.filter((r) => r.employment_status === 'active').every((r) => r.profile.contract_end === null), 'active client has an end date');
   return `${rows.length} rows, ${rows.filter((r) => r.employment_status === 'active').length} verified active with no end date`;
 });
+await test('X7', 'Monthly report', "Every client in the book gets exactly one status; this month's actions are counted; other books and bad months are refused", async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const r = await req(srv, 'GET', `/api/report?month=${month}`, { cookie: pablo });
+  must(r.status === 200, `gave ${r.status}`);
+  const sum = r.json.statuses.reduce((s, x) => s + x.count, 0);
+  must(sum === r.json.book_size && r.json.rows.length === r.json.book_size, `statuses ${sum} vs book ${r.json.book_size}`);
+  const juns = new Set((await req(srv, 'GET', '/api/clients', { cookie: jun })).json.rows.map((x) => x.client_id));
+  must(r.json.rows.every((x) => !juns.has(x.client_id)), "another manager's client in the report");
+  must(r.json.rows.find((x) => x.client_id === 'C114296')?.status === 'escalated', 'escalated client (T13) not shown as escalated');
+  must((r.json.actions['Escalated to licensed advisor'] || 0) >= 1, 'escalation not counted');
+  must((await req(srv, 'GET', '/api/report?month=2026-13', { cookie: pablo })).status === 400, 'bad month accepted');
+  must((await req(srv, 'GET', '/api/report', { cookie: admin })).status === 403, 'admin read the report');
+  return `${sum} statuses for ${r.json.book_size} clients; escalation counted; bad month 400; admin 403`;
+});
+await test('X8', 'Client timeline isolation', "A client's timeline shows its recorded actions and is refused for another manager", async () => {
+  const mine = await req(srv, 'GET', '/api/audit?client=C114296', { cookie: pablo });
+  must(mine.status === 200 && mine.json.entries.length && mine.json.entries.every((e) => e.client_id === 'C114296'), 'timeline wrong');
+  must((await req(srv, 'GET', '/api/audit?client=C114296', { cookie: jun })).status === 404, 'other manager read the timeline');
+  must((await req(srv, 'GET', '/api/audit?client=bad', { cookie: pablo })).status === 404, 'bad ID accepted');
+  return `${mine.json.entries.length} entries for C114296; other manager 404`;
+});
+await test('X9', 'Cases carry the data date', 'Cases return the as-of date so days waiting are counted from the data, not the clock', async () => {
+  const r = await req(srv, 'GET', '/api/cases', { cookie: pablo });
+  must(r.status === 200 && /^\d{4}-\d{2}-\d{2}/.test(r.json.as_of || '') && r.json.cases.length, JSON.stringify(r.json).slice(0, 80));
+  return `as_of ${r.json.as_of}, ${r.json.cases.length} cases`;
+});
 
 // ---------------- report ----------------
 srv.child.kill(); short.child.kill();

@@ -38,7 +38,12 @@ export function log(actor, action, { client_id = null, detail = '', rm_id = null
   appendFileSync(AUDIT_FILE, JSON.stringify(entry) + '\n');
   return entry;
 }
-export function auditFor(user) {
+export function auditFor(user, { client_id = null } = {}) {
+  if (client_id) {
+    // One client's whole trail, for the client page. Scope was checked by the caller (canSeeClient).
+    const mine = user.role === 'manager' ? (e) => e.rm_id === user.rm_id : () => true;
+    return audit.filter((e) => e.client_id === client_id && mine(e)).slice(-100).reverse();
+  }
   if (user.role === 'auditor') return audit.slice(-500).reverse();
   if (user.role === 'manager') return audit.filter((e) => e.rm_id === user.rm_id).slice(-200).reverse();
   if (user.role === 'admin') return audit.filter((e) => !e.client_id).slice(-200).reverse();
@@ -175,4 +180,70 @@ export function rmName(id) {
 // to remove anything from another manager's book that a model might print.
 export function directory() {
   return DATA.rms.flatMap((r) => r.book.map((b) => ({ id: b[0], name: b[1], rm_id: r.rm_id })));
+}
+
+// ---------- monthly report ----------
+// One status per client for the month, from the snapshot plus this month's recorded actions.
+// The data is a single snapshot, so there is no month-on-month trend; the report says so.
+const CONTACTED = ['approved_pending_send', 'sent_test_inbox', 'sent_simulated', 'recorded_in_n8n', 'call_logged'];
+export const MONTHLY_STATUS = {
+  act: { label: 'Needs action', next: (r) => (r.channel === 'phone' ? 'Call with the script' : 'Read and approve the draft') },
+  held: { label: 'Held: confirm wording', next: () => 'Confirm the offer wording, then approve' },
+  contacted: { label: 'Contacted', next: () => 'Wait for a reply; check again next month' },
+  rejected: { label: 'Draft rejected', next: () => 'Redraft, or leave until next month' },
+  escalated: { label: 'Escalated', next: () => 'An advisor or person follows up' },
+  case: { label: 'With an advisor or person', next: () => 'An advisor or person follows up' },
+  watch: { label: 'Watch', next: () => 'Below the cut-off; review next month' },
+  snoozed: { label: 'Snoozed', next: () => 'Snoozed by rule; no outreach' },
+  out: { label: 'Not contactable here', next: () => 'No outreach' },
+  quiet: { label: 'Quiet', next: () => 'No action' },
+};
+export function monthlyStatus(r) {
+  const o = r.outreach_status;
+  if (r.on_today_list) {
+    if (CONTACTED.includes(o)) return 'contacted';
+    if (o === 'rejected') return 'rejected';
+    if (o === 'escalated') return 'escalated';
+    if (r.rule_conflict) return 'held';
+    return 'act';
+  }
+  if (/Licensed advisor|Human first/.test(r.queue)) return 'case';
+  if (r.queue === 'Snooze') return 'snoozed';
+  if (['Out of scope', 'Excluded', 'Error or trap in data', 'Other channel'].includes(r.queue)) return 'out';
+  if (r.score >= 40 || ['said_will_transfer', 'transfer_case_open'].includes(r.transfer_status)) return 'watch';
+  return 'quiet';
+}
+export function report(user, month) {
+  const rms = new Set(rmIdsFor(user));
+  const book = bookFor(user);
+  const entries = audit.filter((e) => e.ts.startsWith(month) && (rms.has(e.rm_id) || (user.role === 'auditor' && e.client_id)));
+  const lastFor = new Map();
+  for (const e of entries) if (e.client_id) lastFor.set(e.client_id, e);
+  const rows = book.map((r) => {
+    const status = monthlyStatus(r);
+    const last = lastFor.get(r.client_id);
+    return {
+      client_id: r.client_id, name: r.name, rm_id: r.rm_id, score: r.score, channel: r.channel, queue: r.queue,
+      transfer_status: r.transfer_status, next_key_date: r.next_key_date, days_to_next_key_date: r.days_to_next_key_date,
+      status, status_label: MONTHLY_STATUS[status].label, next_step: MONTHLY_STATUS[status].next(r),
+      last_action: last ? { ts: last.ts, action: last.action, actor: last.actor } : null,
+    };
+  });
+  const order = Object.keys(MONTHLY_STATUS);
+  const counts = Object.fromEntries(order.map((k) => [k, rows.filter((r) => r.status === k).length]));
+  const actions = {};
+  for (const e of entries) actions[e.action] = (actions[e.action] || 0) + 1;
+  const signals = {};
+  for (const r of book) { const k = r.transfer_status || 'not_scored'; signals[k] = (signals[k] || 0) + 1; }
+  const [y, m] = month.split('-').map(Number);
+  const inMonth = (d, add) => { const t = new Date(Date.UTC(y, m - 1 + add, 1)).toISOString().slice(0, 7); return d && d.startsWith(t); };
+  return {
+    month, as_of: AS_OF, book_size: book.length,
+    statuses: order.map((k) => ({ key: k, label: MONTHLY_STATUS[k].label, count: counts[k] })),
+    actions, signals,
+    key_dates: { this_month: book.filter((r) => inMonth(r.next_key_date, 0)).length, next_month: book.filter((r) => inMonth(r.next_key_date, 1)).length },
+    on_list: book.filter((r) => r.on_today_list).length,
+    rows: rows.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (b.score ?? -1) - (a.score ?? -1)),
+    note: 'The data is one snapshot, so this report shows status, not change since last month.',
+  };
 }

@@ -245,10 +245,21 @@ async function api(req, res, url, session) {
   }
   if (p === '/api/cases' && method === 'GET') {
     if (!['manager', 'auditor', 'advisor'].includes(user.role)) return deny(res);
-    return send(res, 200, { cases: store.casesFor(user) });
+    return send(res, 200, { as_of: store.AS_OF, cases: store.casesFor(user) });
   }
   if (p === '/api/audit' && method === 'GET') {
+    const cid = url.searchParams.get('client');
+    if (cid) {
+      if (!/^C\d{6}$/.test(cid) || !store.canSeeClient(user, cid)) return send(res, 404, { error: 'Not found' });
+      return send(res, 200, { entries: store.auditFor(user, { client_id: cid }) });
+    }
     return send(res, 200, { entries: store.auditFor(user) });
+  }
+  if (p === '/api/report' && method === 'GET') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    const month = url.searchParams.get('month') || new Date().toISOString().slice(0, 7);
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) return send(res, 400, { error: 'Month must look like 2026-12.' });
+    return send(res, 200, store.report(user, month));
   }
 
   // ---- decisions (managers only, own book only) ----

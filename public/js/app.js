@@ -75,6 +75,7 @@ const ICON = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18 14.8c2 .7 3.1 2.4 3.5 5.2"/>',
   cases: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 12h18"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -85,14 +86,15 @@ async function boot() {
   const me = await api('/api/me');
   ME = me.user; N8N = me.n8n.mode;
   const links = {
-    manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#history', 'Action history', 'clock']],
-    auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#history', 'Audit log', 'clock']],
+    manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
+    auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#report', 'Monthly report', 'chart'], ['#history', 'Audit log', 'clock']],
     advisor: [['#cases', 'Referrals', 'cases'], ['#history', 'My actions', 'clock']],
     admin: [['#admin', 'Users and integrations', 'gear'], ['#history', 'Admin log', 'clock']],
   }[ME.role];
   document.getElementById('nav').innerHTML = links.map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(t)}</span></a>`).join('');
   const short = { Overview: 'Overview', Clients: 'Clients', Cases: 'Cases', 'Action history': 'History', 'Audit log': 'Audit', Referrals: 'Referrals', 'My actions': 'History', 'Users and integrations': 'Admin', 'Admin log': 'Log' };
-  const tabItems = links.map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(short[t] || t)}</span></a>`);
+  // The phone tab bar keeps five items; the monthly report is reached from the Overview there.
+  const tabItems = links.filter(([h]) => h !== '#report').map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(short[t] || t)}</span></a>`);
   if (canAsk()) tabItems.splice(2, 0, `<button type="button" class="ask" data-open-chat><img src="/assets/art/ai-assistant.webp" alt="" width="24" height="24"><span>Ask</span></button>`);
   const tabs = document.getElementById('tabs');
   tabs.innerHTML = tabItems.join('');
@@ -104,6 +106,12 @@ async function boot() {
   if (!sessionStorage.getItem('ng_disclosed')) { sessionStorage.setItem('ng_disclosed', '1'); window._disclose = me.disclosure; }
   if (canAsk()) initChat(me.disclosure, me.assistant);
   window.addEventListener('hashchange', route);
+  // J / K move through the list a client page was opened from.
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !location.hash.startsWith('#client/') || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], .chat'))) return;
+    const a = view.querySelector(`.pager a[data-key="${e.key.toLowerCase()}"]`);
+    if (a) { e.preventDefault(); location.hash = a.getAttribute('href'); }
+  });
   route();
 }
 
@@ -125,6 +133,7 @@ async function route() {
     else if (h.startsWith('#clients')) await clients(new URLSearchParams(h.split('?')[1] || ''));
     else if (h.startsWith('#client/')) await client(h.split('/')[1]);
     else if (h === '#cases') await cases();
+    else if (h.startsWith('#report')) await report(new URLSearchParams(h.split('?')[1] || ''));
     else if (h === '#history') await history();
     else if (h === '#admin') await admin();
     else paint('<p class="empty">Page not found.</p>');
@@ -157,7 +166,7 @@ async function home() {
     <div class="copy">
       <h1>${ro ? 'Overview, all demo books' : `${greet()}, ${esc(first)}`}</h1>
       <p class="sub">Ranked ${fmtDate(o.as_of)} · <b>${o.book_size.toLocaleString()}</b> clients in ${ro ? 'the four demo books' : 'your book'} · <b>${o.today.length}</b> above the cut-off${o.review.drafts ? ` · <b>${o.review.drafts}</b> draft${o.review.drafts === 1 ? '' : 's'} waiting for you` : ''}</p>
-      <div class="status3">${n8nPill()}${ro ? '<span class="pill dark">Read-only</span>' : ''}</div>
+      <div class="status3">${n8nPill()}${ro ? '<span class="pill dark">Read-only</span>' : ''}<a class="pill link" href="#report">Monthly report →</a></div>
       ${canAsk() ? `<form class="askbar" id="askbar"><label class="sr" for="askq">Ask NorthGate</label><input id="askq" autocomplete="off" placeholder="Ask: who should I call first today?"><button class="btn btn-dark" type="submit"><span>Ask</span>${TOUCH ? '' : `<kbd>${MAC ? '⌘K' : 'Ctrl K'}</kbd>`}</button></form>` : ''}
     </div>
     <img class="art" src="/assets/art/review-desk.webp" alt="" width="360" height="240">
@@ -200,6 +209,7 @@ async function home() {
     <div class="status3">${Object.entries(o.queues).sort((a, b) => b[1] - a[1]).map(([q, n]) => `<a class="pill" href="#clients?queue=${encodeURIComponent(q)}">${esc(q)} · ${n}</a>`).join('')}</div>
   </section>`;
   paint(html, () => {
+    setList('Priority list', o.today.map((c) => c.client_id));
     view.querySelector('#askbar')?.addEventListener('submit', (e) => { e.preventDefault(); const q = view.querySelector('#askq').value.trim(); openChat(q || null); view.querySelector('#askq').value = ''; });
     view.querySelector('.seg')?.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-f]'); if (!b) return;
@@ -270,6 +280,7 @@ async function clients(params) {
         .sort((a, b) => { const x = col.v(a), y = col.v(b); const num = ['score', 'value'].includes(col.k); return (num ? (x ?? -1) - (y ?? -1) : String(x ?? '').localeCompare(String(y ?? ''))) * dir || (b.score ?? -1) - (a.score ?? -1); });
       view.querySelectorAll('th[data-k]').forEach((th) => th.setAttribute('aria-sort', th.dataset.k === sortKey ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
       view.querySelector('#rows').innerHTML = shown.slice(0, 300).map((r) => `<tr class="rowlink" data-go="#client/${esc(r.client_id)}">${COLS.map((c) => `<td class="${c.cls || ''} ${c.hide ? 'hide-sm' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length}" class="empty">No clients match.</td></tr>`;
+      setList('Clients table', shown.map((r) => r.client_id));
       view.querySelector('#count').textContent = `${shown.length.toLocaleString()} shown${shown.length > 300 ? ' (first 300)' : ''}. Employment is shown as verified only where a synthetic field records it; transfer intent never implies departure.`;
     };
     view.querySelector('thead').addEventListener('click', (e) => {
@@ -303,17 +314,29 @@ function ring(d) {
   return `<div class="ring-wrap"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="bg" cx="70" cy="70" r="${r}"/>${arcs}</svg><b data-count="${d.score}">${d.score}</b></div>`;
 }
 
+// The client page remembers which list you came from (priority list, clients table, report) for Previous / Next.
+const setList = (label, ids) => sessionStorage.setItem('ng_list', JSON.stringify({ label, ids: ids.slice(0, 600) }));
+function pager(id) {
+  let L = null; try { L = JSON.parse(sessionStorage.getItem('ng_list') || 'null'); } catch { L = null; }
+  const i = L ? L.ids.indexOf(id) : -1;
+  if (i < 0) return '';
+  const link = (to, txt, key) => (to ? `<a href="#client/${esc(to)}" data-key="${key}">${txt}</a>` : `<span class="off">${txt}</span>`);
+  return `<nav class="pager" aria-label="Move through ${esc(L.label)}">${link(L.ids[i - 1], '‹ Previous', 'k')}<span>${i + 1} of ${L.ids.length} · ${esc(L.label)}${TOUCH ? '' : ' · <kbd>J</kbd> <kbd>K</kbd>'}</span>${link(L.ids[i + 1], 'Next ›', 'j')}</nav>`;
+}
+const TONE = (a) => (/assistant|Translated/.test(a) ? 'ai' : /Approved|Call logged|reviewed/.test(a) ? 'ok' : /reject|Escalat|refused|error|failed|undone/i.test(a) ? 'warn' : '');
+const timeline = (entries) => (entries.length ? `<ol class="trail">${entries.map((e) => `<li class="${TONE(e.action)}"><b>${esc(e.action)}</b><span class="muted">${fmtTime(e.ts)} · ${esc(e.actor)}</span>${e.detail ? `<span>${esc(e.detail)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted">Nothing recorded for this client yet.</p>');
+
 async function client(id) {
   clearInterval(undoTimer);
-  const c = await api('/api/clients/' + encodeURIComponent(id));
+  const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
   CURRENT_CLIENT = { id: c.client_id, name: c.name };
   const d = c.detail;
   const askBtn = canAsk() ? `<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '';
-  const head = `<div class="topline" data-rise><div><h1>${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.queue)}${d ? ` · Rank ${d.rank} · prefers ${esc(d.preferred_channel)}, ${d.preferred_language === 'es' ? 'Spanish' : 'English'}, ${esc(d.best_contact_time || '')}` : ''}</p></div>
+  const head = `${pager(c.client_id)}<div class="topline" data-rise><div><h1>${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.queue)}${d ? ` · Rank ${d.rank} · prefers ${esc(d.preferred_channel)}, ${d.preferred_language === 'es' ? 'Spanish' : 'English'}, ${esc(d.best_contact_time || '')}` : ''}</p></div>
     <div class="status3"><span class="pill" title="Employment status">Employment: ${c.employment_status ? 'Active' : 'not recorded'}</span><span class="pill" title="Transfer status">Transfer: ${esc(lab(c.transfer_status) || '—')}</span><span class="pill" title="Outreach status">Outreach: ${esc(c.outreach_status ? lab(c.outreach_status) : 'not on list')}</span>${askBtn}</div></div>`;
   const wireAsk = () => view.querySelector('[data-ask-client]')?.addEventListener('click', () => openChat(`Why is ${c.name} (${c.client_id}) on the list, and what did they say most recently?`));
   if (!d) {
-    paint(`${head}<div class="panel" data-rise><h2>Not on this month's priority list</h2><p>Points: <b>${c.score}</b>. Queue reason: ${esc(c.queue_reason)}.</p><p class="muted" data-mt="8">Details for this client: ${NO_DATA}</p><p data-mt="10"><a href="#clients">Back to clients</a></p></div>`, wireAsk);
+    paint(`${head}<div class="panel" data-rise><h2>Not on this month's priority list</h2><p>Points: <b>${c.score}</b>. Queue reason: ${esc(c.queue_reason)}.</p><p class="muted" data-mt="8">Details for this client: ${NO_DATA}</p><p data-mt="10"><a href="#clients">Back to clients</a></p></div><section class="panel" data-rise><h2>Timeline</h2>${timeline(trail.entries)}</section>`, wireAsk);
     return;
   }
   const evidenceFor = (field) => (d.evidence || []).filter((e) => e.field === field);
@@ -348,7 +371,7 @@ async function client(id) {
     </div>
     <div class="grid">
       <section class="panel" id="draft-panel" data-rise>${draftPanel(c, ro)}</section>
-      <section class="panel" data-rise><h2>Action history for this client</h2>${d.history.length ? `<ul class="log">${d.history.slice().reverse().map((h) => `<li><span class="muted">${fmtTime(h.ts)}</span><span>${esc(h.by)} · ${esc(lab(h.action))}</span></li>`).join('')}</ul>` : '<p class="muted">No actions yet.</p>'}</section>
+      <section class="panel" data-rise><h2>Timeline <small>${trail.entries.length} recorded</small></h2>${timeline(trail.entries)}</section>
     </div>
   </div>`;
   paint(html, () => {
@@ -449,28 +472,150 @@ function editDraft(c) {
 }
 
 // ---------------- cases, history, admin ----------------
+// ---------------- monthly report ----------------
+const STATUS_TONE = { act: 'hot', held: 'warn', contacted: 'ok', rejected: '', escalated: 'warn', case: 'warn', watch: 'hot', snoozed: '', out: '', quiet: '' };
+const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+function downloadCsv(name, head, rows) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[head.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n')], { type: 'text/csv' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const monthName = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+async function report(params) {
+  const now = new Date().toISOString().slice(0, 7);
+  const month = /^20\d\d-\d\d$/.test(params.get('month') || '') ? params.get('month') : now;
+  const r = await api('/api/report?month=' + month);
+  const ro = ME.role === 'auditor';
+  const months = [0, 1, 2].map((i) => { const d = new Date(); d.setUTCDate(15); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
+  const total = r.book_size || 1;
+  const stack = r.statuses.filter((s) => s.count).map((s) => `<i class="st-${s.key}" data-w="${(s.count / total) * 100}" title="${esc(s.label)}: ${s.count}"></i>`).join('');
+  const did = (k) => r.actions[k] || 0;
+  const acts = [['Drafts approved', did('Approved, undo window open') - did('Approval undone before send')], ['Drafts edited', did('Draft edited and re-checked')], ['Edits refused by the re-check', did('Edit refused by re-check')], ['Drafts rejected', did('Draft rejected')], ['Escalated to an advisor', did('Escalated to licensed advisor')], ['Calls logged', did('Call logged')], ['Wording conflicts reviewed', did('Offer wording conflict reviewed')], ['Questions to the assistant', did('Asked the assistant')], ['Messages translated', did('Translated a client message')]];
+  const sig = (k) => r.signals[k] || 0;
+  const html = `<div class="topline" data-rise><div><h1>Monthly report</h1><p>${monthName(month)} · ${ro ? 'all demo books' : 'your book'} · data ranked ${fmtDate(r.as_of)}. ${esc(r.note)}</p></div>
+    <div class="actions no-print"><div class="field"><label for="rm-month" class="sr">Month</label><select id="rm-month">${months.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select></div><button class="btn" type="button" id="rp-csv">Export CSV</button><button class="btn btn-dark" type="button" id="rp-print">Print or save PDF</button></div></div>
+  <section class="panel" data-rise><h2>Status of every client <small>${r.book_size.toLocaleString()} clients</small></h2>
+    <div class="stack" role="img" aria-label="${esc(r.statuses.filter((s) => s.count).map((s) => `${s.label} ${s.count}`).join(', '))}">${stack}</div>
+    <div class="legend">${r.statuses.map((s) => `<button type="button" class="lg" data-st="${s.key}" aria-pressed="false" ${s.count ? '' : 'disabled'}><i class="st-${s.key}"></i><b data-count="${s.count}">${s.count}</b>${esc(s.label)}</button>`).join('')}</div>
+  </section>
+  <div class="grid g3">
+    <section class="panel" data-rise><h2>This month's work</h2><ul class="facts">${acts.map(([t, n]) => `<li><span>${esc(t)}</span><b data-count="${n}">${n}</b></li>`).join('')}</ul><p class="muted">Counted from the action history for ${monthName(month)}.</p></section>
+    <section class="panel" data-rise><h2>Transfer signals</h2><ul class="facts">
+      <li><span>Transfer case open</span><b data-count="${sig('transfer_case_open')}">${sig('transfer_case_open')}</b></li>
+      <li><span>Said they will transfer</span><b data-count="${sig('said_will_transfer')}">${sig('said_will_transfer')}</b></li>
+      <li><span>Viewed transfer pages</span><b data-count="${sig('viewed_transfer_pages')}">${sig('viewed_transfer_pages')}</b></li>
+      <li><span>No transfer signal</span><b data-count="${sig('no_transfer_signal')}">${sig('no_transfer_signal')}</b></li>
+      <li><span>No signal detail in the data</span><b data-count="${sig('not_scored')}">${sig('not_scored')}</b></li></ul>
+      <p class="muted">Each client counts once, by their strongest signal. A signal never means the client has left.</p></section>
+    <section class="panel" data-rise><h2>Coming up</h2><ul class="facts">
+      <li><span>On the priority list</span><b data-count="${r.on_list}">${r.on_list}</b></li>
+      <li><span>Key dates in ${monthName(month).split(' ')[0]}</span><b data-count="${r.key_dates.this_month}">${r.key_dates.this_month}</b></li>
+      <li><span>Key dates next month</span><b data-count="${r.key_dates.next_month}">${r.key_dates.next_month}</b></li></ul>
+      <p class="muted">Key dates are vesting, expiry and qualifying dates from the data.</p></section>
+  </div>
+  <section class="panel" data-rise><h2>Client by client <small id="rp-count"></small></h2>
+    <div class="filters inline no-print"><div class="field"><label for="rp-q">Search</label><input id="rp-q" type="search" placeholder="Name or C1…" autocomplete="off"></div></div>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Client</th><th class="num">Points</th><th>Status this month</th><th>Next step</th><th class="hide-sm">Last action</th><th class="hide-sm">Key date</th></tr></thead><tbody id="rp-rows"></tbody></table></div></section>`;
+  paint(html, () => {
+    let only = null;
+    const draw = () => {
+      const q = view.querySelector('#rp-q').value.trim().toLowerCase();
+      const rows = r.rows.filter((x) => (!only || x.status === only) && (!q || x.name.toLowerCase().includes(q) || x.client_id.toLowerCase().includes(q)));
+      view.querySelector('#rp-rows').innerHTML = rows.slice(0, 300).map((x) => `<tr class="rowlink" data-go="#client/${esc(x.client_id)}"><td class="id">${esc(x.client_id)}</td><td><a href="#client/${esc(x.client_id)}"><b>${esc(x.name)}</b></a></td><td class="num">${x.score ?? '<span class="muted">—</span>'}</td><td><span class="pill ${STATUS_TONE[x.status]}">${esc(x.status_label)}</span></td><td>${esc(x.next_step)}</td><td class="hide-sm">${x.last_action ? `${esc(x.last_action.action)}<br><span class="muted">${fmtTime(x.last_action.ts)}</span>` : '<span class="muted">None this month</span>'}</td><td class="hide-sm date">${x.next_key_date ? fmtDate(x.next_key_date) : '<span class="muted">—</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No clients match.</td></tr>';
+      setList('Monthly report', rows.map((x) => x.client_id));
+      view.querySelector('#rp-count').textContent = `${rows.length.toLocaleString()} shown${rows.length > 300 ? ' (first 300; export for all)' : ''}`;
+      return rows;
+    };
+    view.querySelector('.legend').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-st]'); if (!b) return;
+      only = only === b.dataset.st ? null : b.dataset.st;
+      view.querySelectorAll('.legend [data-st]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.st === only)));
+      draw();
+    });
+    view.querySelector('#rp-q').addEventListener('input', draw);
+    view.querySelector('#rp-rows').addEventListener('click', (e) => { const tr = e.target.closest('[data-go]'); if (tr && !e.target.closest('a')) location.hash = tr.dataset.go; });
+    view.querySelector('#rm-month').addEventListener('change', (e) => { location.hash = '#report?month=' + e.target.value; });
+    view.querySelector('#rp-print').addEventListener('click', () => window.print());
+    view.querySelector('#rp-csv').addEventListener('click', () => {
+      const rows = r.rows.filter((x) => !only || x.status === only);
+      downloadCsv(`northgate-report-${month}-${ME.rm_id || 'all'}.csv`, ['month', 'client_id', 'name', 'points', 'status', 'next_step', 'last_action', 'last_action_at', 'next_key_date', 'queue'],
+        rows.map((x) => [month, x.client_id, x.name, x.score, x.status_label, x.next_step, x.last_action?.action, x.last_action?.ts, x.next_key_date, x.queue]));
+      toast(`Exported ${rows.length} clients.`);
+    });
+    draw();
+    view.querySelectorAll('.stack i').forEach((i) => { i.style.flexGrow = i.dataset.w; });
+  });
+}
+
+// ---------------- cases ----------------
+const URGENT = ['expiring_sar', 'blackout_insider', 'angry_or_legal', 'approval_request', 'prompt_injection'];
 async function cases() {
-  const { cases } = await api('/api/cases');
+  const { cases, as_of } = await api('/api/cases');
+  const asOf = Date.parse(as_of || new Date().toISOString());
   const reasons = [...new Set(cases.map((k) => k.reason))].sort();
-  const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Referrals' : 'Cases'}</h1><p>Locked from outreach. No AI draft, no product offer. Handled by a licensed advisor or a person.</p></div>
+  const waited = (k) => (k.ts ? Math.max(0, Math.round((asOf - Date.parse(k.ts)) / 864e5)) : null);
+  const canOpen = ME.role !== 'advisor';
+  const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Referrals' : 'Cases'}</h1><p>Locked from outreach. No AI draft, no product offer. Handled by a licensed advisor or a person. Days waiting are counted to ${fmtDate(as_of)}.</p></div>
     <img class="art" src="/assets/art/advisor.webp" alt="" width="96" height="96"></div>
-    <div class="filters" data-rise><div class="field"><label for="rf">Reason</label><select id="rf"><option value="">All reasons (${cases.length})</option>${reasons.map((r) => `<option value="${esc(r)}">${esc(r.replace(/_/g, ' '))}</option>`).join('')}</select></div></div>
-    <div class="panel" data-rise>${cases.length ? `<div class="table-wrap"><table><thead><tr><th>Client</th><th>Reason</th><th>Client's words</th><th class="hide-sm">Date</th>${ME.role === 'advisor' ? '<th>Referred by</th>' : ''}</tr></thead><tbody id="cr"></tbody></table></div>` : '<div class="empty"><img src="/assets/art/escalation.webp" alt="" width="140" height="140">No cases are open.</div>'}</div>`;
+    <div class="filters" data-rise>
+      <div class="field"><label for="cq">Search</label><input id="cq" type="search" placeholder="Client ID or words" autocomplete="off"></div>
+      <div class="field"><label for="rf">Reason</label><select id="rf"><option value="">All reasons (${cases.length})</option>${reasons.map((r) => `<option value="${esc(r)}">${esc(r.replace(/_/g, ' '))} (${cases.filter((k) => k.reason === r).length})</option>`).join('')}</select></div>
+      <div class="field"><label for="cs">Sort</label><select id="cs"><option value="urgent">Urgent first</option><option value="oldest">Waiting longest</option><option value="newest">Newest</option></select></div>
+    </div>
+    <div class="panel" data-rise>${cases.length ? `<p class="muted" id="cc"></p><div class="table-wrap"><table><thead><tr><th>Client</th><th>Reason</th><th>Client's words</th><th class="num">Waiting</th><th class="hide-sm">Date</th>${ME.role === 'advisor' ? '<th>Referred by</th>' : ''}</tr></thead><tbody id="cr"></tbody></table></div>` : '<div class="empty"><img src="/assets/art/escalation.webp" alt="" width="140" height="140">No cases are open.</div>'}</div>`;
   paint(html, () => {
     if (!cases.length) return;
     const draw = () => {
-      const f = view.querySelector('#rf').value;
-      view.querySelector('#cr').innerHTML = cases.filter((k) => !f || k.reason === f).map((k) => `<tr><td><b>${esc(k.client_id)}</b></td><td><span class="pill warn">${esc(k.reason.replace(/_/g, ' '))}</span></td><td>${k.quote ? `<q>${esc(k.quote)}</q><br><span class="muted">${esc(k.message_id || '')}</span>` : `<span class="muted">${NO_DATA}</span>`}</td><td class="hide-sm">${fmtDate(k.ts)}</td>${ME.role === 'advisor' ? `<td>${esc(k.rm_name)}</td>` : ''}</tr>`).join('') || '<tr><td colspan="5" class="empty">No cases.</td></tr>';
+      const f = view.querySelector('#rf').value, q = view.querySelector('#cq').value.trim().toLowerCase(), sort = view.querySelector('#cs').value;
+      const rows = cases.filter((k) => (!f || k.reason === f) && (!q || k.client_id.toLowerCase().includes(q) || (k.quote || '').toLowerCase().includes(q)))
+        .sort((a, b) => sort === 'newest' ? Date.parse(b.ts || 0) - Date.parse(a.ts || 0)
+          : sort === 'oldest' ? (waited(b) ?? -1) - (waited(a) ?? -1)
+          : (URGENT.includes(b.reason) - URGENT.includes(a.reason)) || (waited(b) ?? -1) - (waited(a) ?? -1));
+      view.querySelector('#cr').innerHTML = rows.map((k) => { const w = waited(k); return `<tr><td>${canOpen ? `<a href="#client/${esc(k.client_id)}"><b>${esc(k.client_id)}</b></a>` : `<b>${esc(k.client_id)}</b>`}</td><td><span class="pill warn">${esc(k.reason.replace(/_/g, ' '))}</span>${URGENT.includes(k.reason) ? '<br><span class="pill hot" data-mt="4">Urgent</span>' : ''}</td><td>${k.quote ? `<q>${esc(k.quote)}</q><br><span class="muted">${esc(k.message_id || '')}</span>` : `<span class="muted">${NO_DATA}</span>`}</td><td class="num">${w == null ? '—' : `<b class="${w > 30 ? 'late' : ''}">${w}</b> d`}</td><td class="hide-sm">${fmtDate(k.ts)}</td>${ME.role === 'advisor' ? `<td>${esc(k.rm_name)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="6" class="empty">No cases match.</td></tr>';
+      view.querySelector('#cc').textContent = `${rows.length} of ${cases.length} cases · ${cases.filter((k) => URGENT.includes(k.reason)).length} urgent · ${cases.filter((k) => (waited(k) ?? 0) > 30).length} waiting more than 30 days`;
     };
-    view.querySelector('#rf').addEventListener('change', draw);
+    ['#rf', '#cs'].forEach((s) => view.querySelector(s).addEventListener('change', draw));
+    view.querySelector('#cq').addEventListener('input', draw);
     draw();
   });
 }
 
+// ---------------- action history ----------------
 async function history() {
   const { entries } = await api('/api/audit');
-  paint(`<div class="topline" data-rise><div><h1>${ME.role === 'auditor' ? 'Audit log' : 'Action history'}</h1><p>Every sign-in, question, approval, edit, rejection, escalation and undo, newest first.</p></div><img class="art" src="/assets/art/audit-history.webp" alt="" width="96" height="96"></div>
-  <div class="panel" data-rise>${entries.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Client</th><th class="hide-sm">Detail</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${fmtTime(e.ts)}</td><td>${esc(e.actor)}<br><span class="muted">${esc(e.role)}</span></td><td>${esc(e.action)}</td><td>${e.client_id ? `<a href="#client/${esc(e.client_id)}">${esc(e.client_id)}</a>` : '—'}</td><td class="hide-sm">${esc(e.detail)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><img src="/assets/art/audit-history.webp" alt="" width="140" height="140">Nothing yet.</div>'}</div>`);
+  const title = ME.role === 'auditor' ? 'Audit log' : 'Action history';
+  const actions = [...new Set(entries.map((e) => e.action))].sort();
+  const people = [...new Set(entries.map((e) => e.actor))].sort();
+  const day = (ts) => new Date(ts).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const html = `<div class="topline" data-rise><div><h1>${title}</h1><p>Every sign-in, question, approval, edit, rejection, escalation and undo, newest first.</p></div><div class="actions"><button class="btn" type="button" id="h-csv" ${entries.length ? '' : 'disabled'}>Export CSV</button><img class="art" src="/assets/art/audit-history.webp" alt="" width="96" height="96"></div></div>
+  ${entries.length ? `<div class="filters" data-rise>
+    <div class="field"><label for="hq">Search</label><input id="hq" type="search" placeholder="Client ID or detail" autocomplete="off"></div>
+    <div class="field"><label for="ha">Action</label><select id="ha"><option value="">All actions</option><option value="!assistant">Everything but the assistant</option>${actions.map((a) => `<option>${esc(a)}</option>`).join('')}</select></div>
+    ${people.length > 1 ? `<div class="field"><label for="hp">Who</label><select id="hp"><option value="">Everyone</option>${people.map((p) => `<option>${esc(p)}</option>`).join('')}</select></div>` : ''}
+  </div>` : ''}
+  <div class="panel" data-rise>${entries.length ? '<p class="muted" id="hc"></p><div id="hl"></div>' : '<div class="empty"><img src="/assets/art/audit-history.webp" alt="" width="140" height="140">Nothing yet.</div>'}</div>`;
+  paint(html, () => {
+    if (!entries.length) return;
+    let shown = entries;
+    const ASSIST = /assistant|Translated/;
+    const draw = () => {
+      const q = view.querySelector('#hq').value.trim().toLowerCase(), a = view.querySelector('#ha').value, p = view.querySelector('#hp')?.value || '';
+      shown = entries.filter((e) => (!a || (a === '!assistant' ? !ASSIST.test(e.action) : e.action === a)) && (!p || e.actor === p)
+        && (!q || (e.client_id || '').toLowerCase().includes(q) || (e.detail || '').toLowerCase().includes(q) || e.action.toLowerCase().includes(q)));
+      const groups = [];
+      for (const e of shown) { const d = day(e.ts); if (!groups.length || groups.at(-1).d !== d) groups.push({ d, items: [] }); groups.at(-1).items.push(e); }
+      view.querySelector('#hl').innerHTML = groups.map((g) => `<h3 class="day">${esc(g.d)} <small>${g.items.length}</small></h3><div class="table-wrap"><table><thead class="sr"><tr><th>Time</th><th>Who</th><th>Action</th><th>Client</th><th>Detail</th></tr></thead><tbody>${g.items.map((e) => `<tr><td class="date">${new Date(e.ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</td><td>${esc(e.actor)}<br><span class="muted">${esc(e.role)}</span></td><td><span class="act ${ASSIST.test(e.action) ? 'ai' : /Approved|Call logged|reviewed/.test(e.action) ? 'ok' : /reject|Escalat|refused|error|failed|undone/i.test(e.action) ? 'warn' : ''}">${esc(e.action)}</span></td><td>${e.client_id ? `<a href="#client/${esc(e.client_id)}">${esc(e.client_id)}</a>` : '—'}</td><td class="hide-sm">${esc(e.detail)}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="empty">Nothing matches.</p>';
+      view.querySelector('#hc').textContent = `${shown.length} of ${entries.length} entries${ME.role === 'manager' ? ' (your latest 200)' : ''}`;
+    };
+    view.querySelector('.filters').addEventListener('input', draw);
+    view.querySelector('#h-csv').addEventListener('click', () => {
+      downloadCsv(`northgate-history-${ME.username}.csv`, ['time', 'who', 'role', 'action', 'client_id', 'detail'], shown.map((e) => [e.ts, e.actor, e.role, e.action, e.client_id, e.detail]));
+      toast(`Exported ${shown.length} entries.`);
+    });
+    draw();
+  });
 }
 
 async function admin() {

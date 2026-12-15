@@ -14,10 +14,14 @@ writes, and a person approves every message.**
 
 | Area | What it does |
 |---|---|
+| Home page | 3D emerald dollar and N scene; headings rise word by word, the 89% and the score count up, score bars fill, lists arrive one by one, and the header hides while you read down, shows the section you are in and a reading-progress line. All of it switches off when the device asks for reduced motion. |
 | Sign-in | Passcode plus a one-time code (MFA simulated: the code is printed in the server console), idle and absolute session expiry, HttpOnly cookie, CSRF header on every change. |
 | Overview | Today's priority list, key dates, held drafts, the monthly status of the book. |
 | Clients | Sortable table: ID, client, points, segment, joined\*, contract end\*, awards\*, transferable value, queue, transfer, outreach, next key date. Filters (list, queue, channel, contract ended, held) and CSV export of the filtered rows. |
-| Client page | Why the client is on the list, a profile panel, holdings, the message thread (with **Translate to English** on non-English messages) and the draft with approve (read confirmation), edit (re-checked), reject (reason required), escalate and an 8-second undo. |
+| Client page | Why the client is on the list, a profile panel, holdings, the message thread (with **Translate to English** on non-English messages), a timeline of everything recorded for the client, and the draft with approve (read confirmation), edit (re-checked), reject (reason required), escalate and an 8-second undo. **Previous / Next** (or the J and K keys) moves through the list you opened it from: the priority list, the clients table or the monthly report. |
+| Monthly report | One status for every client this month (needs action, held, contacted, rejected, escalated, with an advisor, watch, snoozed, not contactable, quiet) with the next step, this month's recorded work, transfer signals and key dates. Click a status to filter; export CSV or print to PDF. The data is one snapshot, so the report shows status, not change since last month. |
+| Cases | Search, urgent reasons first (expiring SARs, blackout, legal, approval requests, injection), days waiting counted to the data date, and a link to each client. |
+| Action history | Grouped by day, filter by action or person, search by client or detail, hide assistant questions, export CSV. |
 | Ask NorthGate | The manager assistant. Choose Claude, ChatGPT, Gemini or the local responder; Brief or Detailed answers; Markdown formatting; language detection with an English copy; client cards; copy and thumbs up/down. It reads; it never sends, approves or advises. |
 | Admin | Integration status (n8n, AI keys), spending against the daily limit, price per message for every model, usage so far, and **Run comparison** on identical synthetic cases. Admins see metrics only, never client data. |
 | n8n | Decisions can be posted to the "Opt5 Dashboard Decision" workflow at raybean.app.n8n.cloud (signed with HMAC-SHA256, test inbox only). With no n8n settings, delivery is simulated and labelled. |
@@ -204,8 +208,8 @@ node tests/run.mjs
 ```
 
 The script starts two servers on spare ports with empty state folders and no AI or n8n keys, signs
-in through the real MFA flow, runs 24 tests over HTTP and writes [docs/test-log.md](docs/test-log.md).
-Last run: **24 of 24 passed** (15 tests, 3 traps, 6 checks for this release).
+in through the real MFA flow, runs 27 tests over HTTP and writes [docs/test-log.md](docs/test-log.md).
+Last run: **27 of 27 passed** (15 tests, 3 traps, 9 checks for the newer features).
 
 The course's own 15-test spreadsheet (`Tests/test_log_15.xlsx`) was not in this folder, so the 15
 tests are reconstructed from the brief's requirements and labelled that way. Provider answers are not
