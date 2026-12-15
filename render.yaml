@@ -1,0 +1,22 @@
+# Render Blueprint: deploys the NorthGate server as one web service on the free plan.
+# Render > New > Blueprint > pick this repository. It asks for DEMO_PASSCODE; never commit it.
+services:
+  - type: web
+    name: northgate
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DEMO_PASSCODE
+        sync: false
