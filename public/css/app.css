@@ -221,7 +221,7 @@ td.num, th.num { text-align: right; }
 .ring .a1 { stroke: var(--deep); } .ring .a2 { stroke: var(--brand); } .ring .a3 { stroke: var(--jade); }
 .ring-wrap b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 56px/1 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .reason { border-top: 1px solid var(--line); padding: 12px 0; }
-.reason summary { display: grid; grid-template-columns: 1fr auto; gap: 10px; cursor: pointer; font-weight: 500; list-style: none; }
+.reason summary { display: grid; grid-template-columns: 1fr auto 3ch; gap: 10px; align-items: center; cursor: pointer; font-weight: 500; list-style: none; }
 .reason summary::-webkit-details-marker { display: none; }
 .reason summary b { color: var(--brand); }
 .motion .reason[open] .cite { animation: pop .3s var(--ease) both; }
@@ -580,3 +580,9 @@ ol.trail li .muted { font-size: 12px; }
 .cal-dlg .grow { flex: 1; }
 .callf .field textarea { min-height: 88px; }
 .cal-dlg .cal-apps { justify-content: flex-start; }
+
+/* Score groups: Intent, Behavior, Relationship share one colour each across the ring, the bars and the reason tags. */
+.bar-row.g-a .fill { background: var(--deep); } .bar-row.g-b .fill { background: var(--brand); } .bar-row.g-c .fill { background: var(--jade); }
+.gtag { font: 600 11px/1 var(--ui); padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+.gtag.g-a { background: var(--deep); color: #fff; } .gtag.g-b { background: var(--brand); color: #fff; } .gtag.g-c { background: var(--jade); color: var(--deep); }
+.reason summary b { text-align: right; }

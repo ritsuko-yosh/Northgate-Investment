@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-labelledby="t">
   <title id="t">NorthGate</title>
-  <rect x="9" y="8" width="13" height="48" rx="3" fill="#2E7D4F"/>
-  <rect x="42" y="8" width="13" height="48" rx="3" fill="#2E7D4F"/>
-  <path d="M9 11 Q9 8 12 8 L22 8 L55 53 Q55 56 52 56 L42 56 Z" fill="#47AD79"/>
-  <path d="M9 11 Q9 8 12 8 L22 8 L22 25.8 Z" fill="#8CCB9B"/>
-  <path d="M42 38.2 L55 53 Q55 56 52 56 L42 56 Z" fill="#8CCB9B"/>
-  <path d="M36.5 10 L41 17.5 L37.6 17.5 L37.6 25 L35.4 25 L35.4 17.5 L32 17.5 Z" fill="#B5DB8A"/>
+  <rect x="7" y="9" width="13" height="47" rx="2.5" fill="#1F6B47"/>
+  <rect x="44" y="9" width="13" height="47" rx="2.5" fill="#1F6B47"/>
+  <rect x="7" y="9" width="13" height="5" rx="2" fill="#C9A24A"/>
+  <rect x="44" y="9" width="13" height="5" rx="2" fill="#C9A24A"/>
+  <path d="M12.5 8.5 L36.6 28.2 L27.4 35.8 Z" fill="#E2C36E"/>
+  <path d="M12.5 8.5 L36.6 28.2 L32 32 Z" fill="#B8913F"/>
+  <path d="M51.5 55.5 L27.4 35.8 L36.6 28.2 Z" fill="#4FB27F"/>
+  <path d="M51.5 55.5 L27.4 35.8 L32 32 Z" fill="#2E8A5C"/>
+  <circle cx="32" cy="32" r="3.4" fill="#C9A24A" stroke="#0B241B" stroke-width="1.2"/>
   <text x="72" y="44" font-family="'Instrument Serif', Georgia, serif" font-size="40" fill="#E6F4E9" letter-spacing="-0.5">NorthGate</text>
-  <text x="74" y="60" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="#8CCB9B">for Northgate Investments</text>
+  <text x="74" y="60" font-family="Manrope, 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="#C9A24A">for Northgate Investments</text>
 </svg>

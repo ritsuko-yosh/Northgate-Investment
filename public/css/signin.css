@@ -1,4 +1,4 @@
-/* NorthGate sign-in: obsidian art panel with the 3D dollar, white form card with three steps. */
+/* NorthGate sign-in: obsidian art panel with the gold compass (the same one as the home page), white form card with three steps. */
 .si-body { background: var(--obsidian); }
 .si { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
 
@@ -13,8 +13,12 @@
 .si-trust li { display: grid; gap: 2px; padding: 12px 16px; background: var(--deep); border-radius: 10px; }
 .si-trust b { font: 700 15px/1.2 var(--ui); color: var(--lime); }
 .si-trust span { font-size: 14px; color: #CFE6D6; }
-.si-dollar { position: absolute; z-index: 1; right: -4%; bottom: 6%; width: min(46%, 380px); margin: 0; pointer-events: none; transform-style: preserve-3d; }
-.si-dollar img { display: block; width: 100%; height: auto; }
+.si-compass { position: absolute; z-index: 1; right: 7%; bottom: 7%; width: min(40%, 330px); aspect-ratio: 1; margin: 0; pointer-events: none; }
+.si-c-body { position: absolute; inset: 0; }
+.si-c-body > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); }
+/* The needle-swing loop (motion on only) sits over the still and takes over once it plays. */
+.si-c-body video { opacity: 0; mix-blend-mode: lighten; transition: opacity .6s var(--ease); }
+.si-c-body video.on { opacity: 1; }
 .si-fine { position: relative; z-index: 2; font-size: 13px; color: #8FB39C; max-width: 34em; }
 
 /* the motion switch, on the dark panel */
@@ -111,8 +115,8 @@
 .motion .si-copy > p { animation-delay: .45s; }
 .motion .si-trust li:nth-child(1) { animation-delay: .6s; } .motion .si-trust li:nth-child(2) { animation-delay: .7s; } .motion .si-trust li:nth-child(3) { animation-delay: .8s; }
 .motion .si-fine { animation-delay: .9s; }
-.motion .si-dollar { animation: enter 1.2s .2s var(--ease) both; }
-.motion .si-dollar img { animation: float 7s 1.4s ease-in-out infinite; }
+.motion .si-compass { animation: enter 1.2s .2s var(--ease) both; }
+.motion .si-c-body { animation: float 7s 1.4s ease-in-out infinite; }
 @keyframes enter { from { opacity: 0; transform: translateY(60px) rotate(-8deg) scale(.92); } }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-16px) rotate(1.5deg); } }
 .motion .si-card { animation: pop .6s .1s var(--ease) both; }
@@ -128,7 +132,7 @@
   .si { grid-template-columns: 1fr; }
   .si-form { order: -1; padding: 20px 16px 32px; align-items: flex-start; }
   .si-art { padding: 28px 20px 32px; min-height: 0; grid-template-rows: auto auto auto auto; }
-  .si-dollar { position: relative; right: auto; bottom: auto; width: min(220px, 50%); justify-self: end; margin-top: -120px; }
+  .si-compass { position: relative; right: auto; bottom: auto; width: min(220px, 50%); justify-self: end; margin-top: -120px; }
   .si-copy { max-width: none; }
   .si-copy h1 { font-size: clamp(34px, 8vw, 52px); max-width: 11em; }
   .si-trust { max-width: 70%; }
@@ -143,7 +147,7 @@
   .otp-row { gap: 6px; }
   .otp-row input { height: 52px; font-size: 22px; }
   .si-trust { max-width: none; }
-  .si-dollar { width: 46%; margin-top: 0; }
+  .si-compass { width: 46%; margin-top: 0; }
   .si-art .motion-toggle { font-size: 0; gap: 0; }
 }
 @media (forced-colors: active) { .who-card:has(input:checked), .who-chip:has(input:checked) span { outline: 2px solid Highlight; } }

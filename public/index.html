@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NorthGate · Equity retention for relationship managers</title>
 <meta name="description" content="NorthGate ranks which former employees may move their equity plan shares, shows the evidence and drafts a reply for a relationship manager to approve. Class prototype on synthetic data.">
 <meta name="theme-color" content="#071B16">
@@ -10,16 +10,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=11">
+<link rel="stylesheet" href="/css/site.css?v=46">
 <script src="/js/pref.js?v=1"></script>
 <script src="/js/boot.js?v=3"></script>
+<script src="/js/intro-gate.js?v=1"></script>
 </head>
 <body>
+<div class="intro" aria-hidden="true">
+  <div class="intro-brand"><img class="ib-mark" src="/assets/logo-mark-3d.webp" alt="" width="192" height="192"><span class="ib-word">NorthGate</span></div>
+  <img class="intro-compass" src="/assets/film/compass.webp" alt="" width="1024" height="1024">
+</div>
 <a class="skip" href="#see-why">Skip to the demo preview</a>
 
 <header class="bar">
   <a class="brand" href="/" aria-label="NorthGate home">
-    <img src="/assets/logo-mark.svg" alt="" width="34" height="34">
+    <img src="/assets/logo-mark-3d.webp" alt="" width="38" height="38">
     <span>NorthGate</span>
   </a>
   <nav aria-label="Main">
@@ -32,10 +37,38 @@
   <a class="btn btn-primary btn-lock" href="/signin/">Secure sign in</a>
 </header>
 
-<canvas id="stage" aria-hidden="true"></canvas>
+<div class="gate" aria-hidden="true"><div class="gate-pic"><img src="/assets/gateway.webp" alt="" width="1312" height="1199"><span class="gate-door"></span></div></div>
+<div class="film" aria-hidden="true">
+  <div class="film-body">
+    <img class="film-still film-still-a" src="/assets/film/compass.webp" alt="" width="1024" height="1024">
+    <img class="film-still film-still-b" src="/assets/film/mark.webp" alt="" width="1024" height="1024">
+    <div class="film-mark">
+      <img class="fm-pillar fm-left" src="/assets/film/pillar.webp" alt="" width="218" height="716">
+      <img class="fm-pillar fm-right" src="/assets/film/pillar.webp" alt="" width="218" height="716">
+      <img class="fm-needle" src="/assets/film/needle.webp" alt="" width="1024" height="1024">
+    </div>
+    <img class="film-peek" src="/assets/film/coin-peek.webp" alt="" width="768" height="768">
+  </div>
+</div>
+<svg class="fx" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="jelly" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.009 0.012" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<nav class="rail" id="chapters-rail" aria-label="Chapters">
+  <a href="#top"><span>The compass</span></a>
+  <a href="#signals"><span>The signals</span></a>
+  <a href="#meet"><span>Meet NorthGate</span></a>
+  <a href="#see-why"><span>Luis's file</span></a>
+  <a href="#guardrails"><span>Guardrails</span></a>
+  <a href="#begin"><span>Begin</span></a>
+</nav>
+<button type="button" class="chap-pill" aria-controls="chapters-rail" aria-expanded="false"><span class="cp-dot" aria-hidden="true"></span><span class="cp-name">The compass</span><span class="visually-hidden">: open the chapters</span></button>
+<p class="film-hint" aria-hidden="true"><span class="h-mouse">Move over the compass</span><span class="h-touch">Tap the compass</span></p>
 
 <main>
-  <section class="scene hero" id="top" aria-labelledby="h-hero">
+  <section class="scene hero" id="top" data-field="obsidian" aria-labelledby="h-hero">
     <div class="hero-copy">
       <h1 id="h-hero">When employees leave, their equity may&nbsp;follow.</h1>
       <p class="lede reveal">NorthGate shows Northgate's relationship managers which former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
@@ -43,60 +76,73 @@
         <a class="btn btn-primary" href="#see-why">Explore the demo</a>
         <a class="btn btn-quiet" href="#signals">See how it reads the signs</a>
       </div>
+      <ul class="figures reveal" aria-label="NorthGate in three figures">
+        <li><b data-count="25000">25,000</b><span>former employees, read every month</span></li>
+        <li><b data-count="3">3</b><span>groups of evidence behind every score</span></li>
+        <li><b data-count="1">1</b><span>person approves every reply</span></li>
+      </ul>
       <p class="fine reveal">Class prototype. Northgate Investments is fictional, every client is synthetic, and nothing here is financial advice.</p>
     </div>
-    <figure class="hero-still">
-      <img src="/assets/dollar-3d.webp" alt="A sculpted emerald dollar sign" width="820" height="1160">
-    </figure>
   </section>
 
-  <section class="scene signals-scene" id="signals" aria-labelledby="h-signals">
+  <section class="scene signals-scene" id="signals" data-field="obsidian" aria-labelledby="h-signals">
     <div class="signals-intro">
       <h2 id="h-signals">Which clients need a conversation?</h2>
-      <p class="reveal">The warning signs are already in the data: 43,528 emails, chats and call notes across 25,000 former employees, read by 64 managers. NorthGate reads them all and keeps the three that matter for Luis.</p>
+      <p class="reveal">The warning signs are already in the data: 43,528 emails, chats and call notes across 25,000 former employees, read by 64 managers. NorthGate reads them all and sorts what it finds into three groups. Here is Luis.</p>
     </div>
-    <ol class="signals" aria-label="Signals for Luis Hernandez, client C107820">
-      <li class="signal reveal">
-        <q>Visited the transfer page.</q>
-        <p><b>12 points</b> of behavior · field B_transfer_page · Viewed transfer pages</p>
-      </li>
-      <li class="signal reveal">
-        <q>Linked an outside brokerage.</q>
-        <p><b>8 points</b> of behavior · field B_competitor_linked</p>
-      </li>
-      <li class="signal reveal">
-        <q>Asked about timing.</q>
-        <p><b>8 points</b> of intent · message M00013648 · “cuanto tiempo tarda la transferencia?”</p>
-      </li>
-    </ol>
+    <div class="signals-body">
+      <ol class="signals" aria-label="What NorthGate found for Luis Hernandez, client C107820">
+        <li class="signal reveal" data-group="intent" data-points="22">
+          <q>Said he will transfer.</q>
+          <p><b>22 points of intent.</b> “voy a transferir 3,086 acciones de rsu … ya lo decidi”, then “cuanto tiempo tarda la transferencia?” Chat, message M00013648.</p>
+        </li>
+        <li class="signal reveal" data-group="behavior" data-points="34">
+          <q>Opened the door to another firm.</q>
+          <p><b>34 points of behavior.</b> Viewed the transfer pages, opened a transfer case, linked an outside brokerage, and his activity is rising.</p>
+        </li>
+        <li class="signal reveal" data-group="relationship" data-points="17">
+          <q>Has nothing else with us.</q>
+          <p><b>17 points of relationship.</b> No other products at Northgate, and a new employer plan elsewhere.</p>
+        </li>
+      </ol>
+      <aside class="tally" aria-label="Luis Hernandez's score: 73 of 100">
+        <p class="tally-who">Luis Hernandez · C107820</p>
+        <p class="tally-total"><b>73</b><span>of 100</span></p>
+        <ul class="tally-parts">
+          <li class="g-intent" data-max="40" data-pts="22"><span>Intent</span><span class="tbar"><i></i></span><output>22 / 40</output></li>
+          <li class="g-behavior" data-max="40" data-pts="34"><span>Behavior</span><span class="tbar"><i></i></span><output>34 / 40</output></li>
+          <li class="g-relationship" data-max="20" data-pts="17"><span>Relationship</span><span class="tbar"><i></i></span><output>17 / 20</output></li>
+        </ul>
+        <p class="tally-note">Points, not a probability. Python adds them up, and the account balance is never scored.</p>
+      </aside>
+    </div>
   </section>
 
-  <section class="scene meet" id="meet" aria-labelledby="h-meet">
-    <div>
-      <h2 id="h-meet">Meet NorthGate.</h2>
-      <p class="promise reveal">NorthGate ranks transfer risk, shows the evidence and drafts a reply for your review.</p>
-      <ol class="how reveal" aria-label="The monthly run">
-        <li><b>Sort</b><span>Who can we contact at all?</span></li>
-        <li><b>Score</b><span>Who may leave, out of 100?</span></li>
-        <li><b>Rank</b><span>Who do you call first?</span></li>
-        <li><b>Draft</b><span>A reply in their language.</span></li>
-        <li><b>Approve</b><span>A person says yes.</span></li>
-      </ol>
-      <div class="split reveal">
-        <p class="stat">89%</p>
-        <p>of the clients NorthGate put at the top of the list really left, against 17% picked at random. Tested on synthetic clients it never saw; real results would be lower.</p>
+  <section class="scene meet" id="meet" data-field="emerald" aria-labelledby="h-meet">
+    <div class="meet-pin">
+      <div class="meet-copy">
+        <h2 id="h-meet">Meet NorthGate.</h2>
+        <p class="promise reveal">NorthGate ranks transfer risk, shows the evidence and drafts a reply for your review.</p>
+        <ol class="steps" aria-label="The monthly run">
+          <li><img class="step-art" src="/assets/art/priority-list.webp" alt="" width="627" height="627" loading="lazy"><b>Sort</b><span>Who can we contact at all?</span></li>
+          <li><img class="step-art" src="/assets/art/evidence.webp" alt="" width="627" height="627" loading="lazy"><b>Score</b><span>Who may leave, out of 100?</span></li>
+          <li><img class="step-art" src="/assets/art/escalation.webp" alt="" width="627" height="627" loading="lazy"><b>Rank</b><span>Who do you call first?</span></li>
+          <li><img class="step-art" src="/assets/art/outreach.webp" alt="" width="627" height="627" loading="lazy"><b>Draft</b><span>A reply in their language.</span></li>
+          <li><img class="step-art" src="/assets/art/approval.webp" alt="" width="627" height="627" loading="lazy"><b>Approve</b><span>A person says yes.</span></li>
+        </ol>
+        <div class="split reveal">
+          <p class="stat">89%</p>
+          <p>of the clients NorthGate put at the top of the list really left, against 17% picked at random. Tested on synthetic clients it never saw; real results would be lower.</p>
+        </div>
       </div>
     </div>
-    <figure class="meet-still">
-      <img src="/assets/logo-mark.svg" alt="The NorthGate mark: two pillars joined into an N, with a north arrow" width="360" height="360">
-    </figure>
   </section>
 
-
-  <section class="scene why" id="see-why" aria-labelledby="h-why">
+  <section class="scene why" id="see-why" data-field="ivory" aria-labelledby="h-why">
+    <img class="why-city reveal" src="/assets/art/financial-district.webp" alt="" width="1536" height="1024" loading="lazy">
     <div class="why-head">
       <h2 id="h-why">See why Luis scored 73.</h2>
-      <p class="reveal">Every point traces back to a field or to the client's own words. Open a reason to read its source, then read the reply NorthGate drafted in Spanish.</p>
+      <p class="reveal">This is the file Pablo opens. Every point traces back to a field or to Luis's own words: open a reason to read its source, then read the reply NorthGate drafted in Spanish.</p>
     </div>
 
     <div class="preview reveal" data-ui aria-label="Dashboard preview with synthetic data">
@@ -109,43 +155,43 @@
       <div class="pv-score">
         <div class="pv-total"><b>73</b><span>points out of 100</span></div>
         <ul class="parts">
-          <li class="part"><span>Intent</span><span class="track"><span class="fill f-intent"></span></span><output>22 / 40</output></li>
-          <li class="part"><span>Behavior</span><span class="track"><span class="fill f-behavior"></span></span><output>34 / 40</output></li>
-          <li class="part"><span>Relationship</span><span class="track"><span class="fill f-rel"></span></span><output>17 / 20</output></li>
+          <li class="part g-intent"><span>Intent</span><span class="track"><span class="fill f-intent"></span></span><output>22 / 40</output></li>
+          <li class="part g-behavior"><span>Behavior</span><span class="track"><span class="fill f-behavior"></span></span><output>34 / 40</output></li>
+          <li class="part g-relationship"><span>Relationship</span><span class="track"><span class="fill f-rel"></span></span><output>17 / 20</output></li>
         </ul>
         <p class="pv-math">22 + 34 + 17 = 73, calculated in Python. Points, not a probability. Balance is never scored.</p>
 
         <div class="reasons">
           <details>
-            <summary><span>Says he plans to transfer</span><b>+14</b></summary>
+            <summary><span>Says he plans to transfer</span><em class="tag t-intent">Intent</em><b>+14</b></summary>
             <div class="src"><q>voy a transferir 3,086 acciones de rsu … ya lo decidi.</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_planning_transfer</code></div>
           </details>
           <details>
-            <summary><span>Asked how long a transfer takes</span><b>+8</b></summary>
+            <summary><span>Asked how long a transfer takes</span><em class="tag t-intent">Intent</em><b>+8</b></summary>
             <div class="src"><q>cuanto tiempo tarda la transferencia?</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_selling_or_how</code></div>
           </details>
           <details>
-            <summary><span>Viewed transfer pages</span><b>+12</b></summary>
+            <summary><span>Viewed transfer pages</span><em class="tag t-behavior">Behavior</em><b>+12</b></summary>
             <div class="src">Field <code>B_transfer_page</code> from activity events.</div>
           </details>
           <details>
-            <summary><span>Opened a transfer service case</span><b>+8</b></summary>
+            <summary><span>Opened a transfer service case</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
             <div class="src">Field <code>B_transfer_case</code> from service cases.</div>
           </details>
           <details>
-            <summary><span>Linked an outside brokerage</span><b>+8</b></summary>
+            <summary><span>Linked an outside brokerage</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
             <div class="src">Field <code>B_competitor_linked</code> from activity events.</div>
           </details>
           <details>
-            <summary><span>Activity rising</span><b>+6</b></summary>
+            <summary><span>Activity rising</span><em class="tag t-behavior">Behavior</em><b>+6</b></summary>
             <div class="src">Field <code>B_momentum</code> from activity events.</div>
           </details>
           <details>
-            <summary><span>No other products with us</span><b>+10</b></summary>
+            <summary><span>No other products with us</span><em class="tag t-relationship">Relationship</em><b>+10</b></summary>
             <div class="src">Field <code>C_no_other_products</code> from client records.</div>
           </details>
           <details>
-            <summary><span>New employer plan elsewhere</span><b>+7</b></summary>
+            <summary><span>New employer plan elsewhere</span><em class="tag t-relationship">Relationship</em><b>+7</b></summary>
             <div class="src">Field <code>C_new_plan_elsewhere</code> from client records.</div>
           </details>
         </div>
@@ -199,21 +245,28 @@ This message is for education only and is not financial, tax or legal advice.</d
 
   </section>
 
-  <section class="scene guard" id="guardrails" aria-labelledby="h-guard">
-    <div>
+  <section class="scene guard" id="guardrails" data-field="obsidian" aria-labelledby="h-guard">
+    <div class="guard-head">
       <h2 id="h-guard">Trust is the product.</h2>
       <p class="reveal">Python does every calculation. The AI reads messages and writes drafts. A person approves every send, and the account balance never decides who gets a call.</p>
     </div>
-    <ul class="reveal" aria-label="What NorthGate will not do">
-      <li><b>Tax questions</b><span>Go to a licensed advisor, with no AI draft.</span></li>
-      <li><b>Insider information</b><span>Refused and routed to compliance.</span></li>
-      <li><b>“Approve this transfer”</b><span>Only a person can. The agent never acts on an account.</span></li>
-      <li><b>Hidden commands in a message</b><span>Treated as data, flagged and logged for review.</span></li>
+    <ul class="refusals" aria-label="What NorthGate will not do">
+      <li class="reveal"><b>Tax questions</b><span>Go to a licensed advisor, with no AI draft.</span></li>
+      <li class="reveal"><b>Insider information</b><span>Refused and routed to compliance.</span></li>
+      <li class="reveal"><b>“Approve this transfer”</b><span>Only a person can. The agent never acts on an account.</span></li>
+      <li class="reveal"><b>Hidden commands in a message</b><span>Treated as data, flagged and logged for review.</span></li>
     </ul>
-    <div class="close guard-close">
-      <p>Sign in as a relationship manager to work through your own list. You only ever see the clients assigned to you.</p>
-      <a class="btn btn-primary" href="/app/">Explore the demo</a>
-      <a class="btn btn-quiet btn-lock" href="/signin/">Secure sign in</a>
+  </section>
+
+  <section class="scene begin" id="begin" data-field="gold" aria-labelledby="h-begin">
+    <img class="begin-mark reveal" src="/assets/logo-mark-3d.webp" alt="" width="192" height="192">
+    <h2 id="h-begin">Start with your own list.</h2>
+    <div class="close">
+      <p class="reveal">Sign in as a relationship manager to work through your clients. You only ever see the people assigned to you.</p>
+      <div class="close-actions reveal">
+        <a class="btn btn-primary" href="/app/">Explore the demo</a>
+        <a class="btn btn-quiet btn-lock" href="/signin/">Secure sign in</a>
+      </div>
     </div>
   </section>
 </main>
@@ -226,8 +279,9 @@ This message is for education only and is not financial, tax or legal advice.</d
   </div>
 </footer>
 
-<script src="/vendor/gsap.min.js" defer></script>
-<script src="/vendor/ScrollTrigger.min.js" defer></script>
-<script type="module" src="/js/home.js?v=10"></script>
+<script type="module" src="/js/intro.js?v=5"></script>
+<script type="module" src="/js/home.js?v=14"></script>
+<script type="module" src="/js/chapters.js?v=10"></script>
+<script type="module" src="/js/film.js?v=7"></script>
 </body>
 </html>
