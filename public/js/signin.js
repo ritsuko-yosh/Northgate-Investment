@@ -32,16 +32,25 @@ if (MOTION) {
   });
 }
 
-// ---------- the dollar leans toward the pointer ----------
-const dollar = $('dollar');
-if (MOTION && matchMedia('(pointer: fine)').matches) {
+// ---------- the compass: its needle swings and settles, and it leans toward the pointer ----------
+const compass = $('compass');
+if (MOTION && compass) {
+  const v = document.createElement('video');
+  v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+  v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+  v.src = '/assets/film/loop.mp4';
+  compass.querySelector('.si-c-body').append(v);
+  v.play().catch(() => { /* the still stays */ });
+}
+if (MOTION && compass && matchMedia('(pointer: fine)').matches) {
   let raf = 0;
   addEventListener('pointermove', (e) => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5;
-      dollar.style.translate = `${(x * 18).toFixed(1)}px ${(y * 14).toFixed(1)}px`;
-      dollar.style.rotate = `${(x * 5).toFixed(2)}deg`;
+      compass.style.translate = `${(x * 18).toFixed(1)}px ${(y * 14).toFixed(1)}px`;
+      compass.style.rotate = `${(x * 5).toFixed(2)}deg`;
     });
   });
 }

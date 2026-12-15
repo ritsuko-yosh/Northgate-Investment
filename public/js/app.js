@@ -183,6 +183,7 @@ async function home() {
   </div>
 
   <div class="grid g-main" data-mt="16">
+    <div class="grid">
     <section class="panel" data-rise><h2>Priority list <small>${o.today.length} clients above 59 points · sorted by points</small></h2>
       ${o.today.length ? `<div class="seg" role="group" aria-label="Filter the priority list">
         <button type="button" aria-pressed="true" data-f="all">All ${o.today.length}</button>
@@ -192,6 +193,14 @@ async function home() {
       <div class="plist" id="plist">${o.today.map(prow).join('')}</div>
       <div class="abc-key"><span>Intent (of 40)</span><span>Behavior (of 40)</span><span>Relationship (of 20)</span></div>` : '<p class="empty">No clients above the cut-off this month.</p>'}
     </section>
+      <section class="panel" data-rise><h2>Risk distribution <small>points out of 100 · whole book</small></h2>
+        <div class="bars">${o.buckets.map((b, i) => `<div class="bar-row ${i >= 3 ? 'hot' : ''}"><span>${esc(b.range)}</span><span class="track"><span class="fill" data-w="${(b.count / max) * 100}"></span></span><output data-count="${b.count}">${b.count}</output></div>`).join('')}</div>
+        <p class="muted" data-mt="10">Cut-off for the priority list: 59 points. Points, not probabilities.</p>
+      </section>
+      <section class="panel" data-rise><h2>Exposure <small>context only · never used to rank</small></h2>
+        <div class="grid g2"><div class="kpi small"><b data-count="${Math.round(o.exposure_today)}" data-fmt="money">${money(o.exposure_today)}</b><span>Transferable value, priority list</span></div><div class="kpi small"><b data-count="${Math.round(o.exposure_book)}" data-fmt="money">${money(o.exposure_book)}</b><span>Transferable value, whole book</span></div></div>
+      </section>
+    </div>
     <div class="grid">
       <section class="panel" data-rise><h2>Follow-ups <small>${fus.length ? `${fus.filter((f) => f.due_in <= 0).length} due today or overdue · ${fus.length} open` : 'none open'}</small></h2>
         ${fus.length ? fus.slice(0, 6).map((f) => `<a class="deadline" href="#client/${esc(f.client_id)}"><b>${fmtShort(f.date)}</b><span>${esc(f.name)}${f.note ? ` <span class="muted">· ${esc(f.note)}</span>` : ''}</span><span class="pill ${dueTone(f.due_in)}">${dueLabel(f.due_in)}</span></a>`).join('') + (fus.length > 6 ? `<p class="muted" data-mt="8">And ${fus.length - 6} more in the monthly report.</p>` : '') : '<p class="muted">None yet. Log a call on a client to set one.</p>'}
@@ -203,13 +212,6 @@ async function home() {
           <span class="tick start" data-x="0">Today</span><span class="tick" data-x="${(30 / span) * 100}">30 d</span><span class="tick" data-x="${(win / span) * 100}">${win} d</span><span class="tick end" data-x="100">90 d</span></div>
           ${o.deadlines.slice(0, 6).map((d) => `<a class="deadline" href="#client/${esc(d.client_id)}"><b>${fmtShort(d.next_key_date)}</b><span>${esc(d.name)} <span class="muted">· ${esc(d.next_key_date_type || 'key date')}</span></span>${d.days_to_next_key_date <= win ? '<span class="pill warn">In window</span>' : '<span class="pill">Later</span>'}</a>`).join('')}` : `<p class="muted">${NO_DATA}</p>`}
         <p class="muted" data-mt="8">The ${win} days is the team's own priority window, not a legal deadline.</p>
-      </section>
-      <section class="panel" data-rise><h2>Risk distribution <small>points out of 100 · whole book</small></h2>
-        <div class="bars">${o.buckets.map((b, i) => `<div class="bar-row ${i >= 3 ? 'hot' : ''}"><span>${esc(b.range)}</span><span class="track"><span class="fill" data-w="${(b.count / max) * 100}"></span></span><output data-count="${b.count}">${b.count}</output></div>`).join('')}</div>
-        <p class="muted" data-mt="10">Cut-off for the priority list: 59 points. Points, not probabilities.</p>
-      </section>
-      <section class="panel" data-rise><h2>Exposure <small>context only · never used to rank</small></h2>
-        <div class="grid g2"><div class="kpi small"><b data-count="${Math.round(o.exposure_today)}" data-fmt="money">${money(o.exposure_today)}</b><span>Transferable value, priority list</span></div><div class="kpi small"><b data-count="${Math.round(o.exposure_book)}" data-fmt="money">${money(o.exposure_book)}</b><span>Transferable value, whole book</span></div></div>
       </section>
     </div>
   </div>
@@ -320,6 +322,7 @@ async function clients(params) {
 
 // ---------------- client page ----------------
 let undoTimer = null;
+const GROUPS = { A: ['a', 'Intent'], B: ['b', 'Behavior'], C: ['c', 'Relationship'] };
 function ring(d) {
   const r = 56, C = 2 * Math.PI * r;
   const seg = [[d.A, 'a1'], [d.B, 'a2'], [d.C, 'a3']];
@@ -354,10 +357,12 @@ async function client(id) {
     return;
   }
   const evidenceFor = (field) => (d.evidence || []).filter((e) => e.field === field);
-  const part = (name, v, max) => `<div class="bar-row"><span>${name}</span><span class="track"><span class="fill" data-w="${(v / max) * 100}"></span></span><output>${v}/${max}</output></div>`;
+  const part = (name, v, max, g) => `<div class="bar-row g-${g}"><span>${name}</span><span class="track"><span class="fill" data-w="${(v / max) * 100}"></span></span><output>${v}/${max}</output></div>`;
   const reasons = (d.reasons || []).map((r) => {
     const ev = evidenceFor(r.field);
-    return `<details class="reason"><summary><span>${esc(r.label)}</span><b>+${r.points}</b></summary><div class="cite">${ev.length ? ev.map((e) => `<q>${esc(e.quote)}</q>${esc(e.channel)}, ${fmtTime(e.ts)} · message <b>${esc(e.id)}</b> · field <b>${esc(r.field)}</b>`).join('<br>') : `Field <b>${esc(r.field)}</b>. Source record: ${NO_DATA}`}</div></details>`;
+    // Each reason carries its score group (from the field's A_, B_ or C_ prefix), in the ring's and bars' colours.
+    const g = GROUPS[String(r.field || '').charAt(0)];
+    return `<details class="reason"><summary><span>${esc(r.label)}</span>${g ? `<span class="gtag g-${g[0]}">${g[1]}</span>` : '<span></span>'}<b>+${r.points}</b></summary><div class="cite">${ev.length ? ev.map((e) => `<q>${esc(e.quote)}</q>${esc(e.channel)}, ${fmtTime(e.ts)} · message <b>${esc(e.id)}</b> · field <b>${esc(r.field)}</b>`).join('<br>') : `Field <b>${esc(r.field)}</b>. Source record: ${NO_DATA}`}</div></details>`;
   }).join('');
   // Inbound messages that look non-English get a Translate button (the server detects the language again).
   const foreign = (t) => /[áéíóúñ¿¡ãõçàèùâêîôûäöüß]|[^\x00-\x7F\u2018-\u201D\u2013\u2014\u2026]/.test(t) || (String(t).match(/\b(el|la|los|las|de|que|para|mis|acciones|quiero|gracias|por favor|usted|je|vous|merci|ich|und)\b/gi) || []).length >= 3;
@@ -367,7 +372,7 @@ async function client(id) {
   <div class="grid g-detail">
     <div class="grid">
       <section class="panel" data-rise><h2>Why this client is on the list <small>calculated in Python</small></h2>
-        <div class="ring">${ring(d)}<div><p class="muted">${d.A} + ${d.B} + ${d.C} points</p><div class="bars" data-my="10">${part('Intent', d.A, 40)}${part('Behavior', d.B, 40)}${part('Relation.', d.C, 20)}</div></div></div>
+        <div class="ring">${ring(d)}<div><p class="muted">${d.A} + ${d.B} + ${d.C} points</p><div class="bars" data-my="10">${part('Intent', d.A, 40, 'a')}${part('Behavior', d.B, 40, 'b')}${part('Relation.', d.C, 20, 'c')}</div></div></div>
         ${reasons}
         <p class="muted" data-mt="10">Balances are never scored. Each quote matches its message word for word.</p>
       </section>
@@ -1046,7 +1051,7 @@ function renderChips() {
   const c = CURRENT_CLIENT;
   const first = c ? c.name.split(' ')[0] : '';
   const qs = c
-    ? [`Why is ${c.name} (${c.id}) on the list?`, `Prepare talking points for ${c.name} (${c.id})`, `What did ${first} say most recently?`, `When did ${first} join, and when did the contract end?`, `Is a key date coming up for ${first}?`]
+    ? [`Why is ${c.name} (${c.id}) on the list?`, `Prepare talking points for ${c.name} (${c.id})`, `What did ${first} say most recently?`, `When did ${first} join, and when did the contract end?`, `Is a key date coming up for ${first}?`, `Should ${first} sell the shares before moving them?`]
     : ['Give me my morning brief', 'Who should I start with today?', 'Who have I not contacted yet?', 'Which key dates fall in the next 60 days?', 'Which drafts are held, and why?', 'How does the score work?'];
   chipsEl.innerHTML = HIST.length > 6 ? '' : qs.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q.replace(/ \(C\d{6}\)/, ''))}</button>`).join('');
 }
