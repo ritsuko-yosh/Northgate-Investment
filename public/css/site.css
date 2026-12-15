@@ -707,3 +707,19 @@ a, button, summary, label { -webkit-tap-highlight-color: transparent; }
   /* On arrival the gate builds up from the ground while the compass flies in. */
   .intro-play:not(.gate-rise) .gate-pic { clip-path: inset(100% 0 0 0); opacity: 0; }
 }
+
+/* The whole gate, tree included, stands in the left half of the hero: never cropped by the screen edge. */
+@media (min-width: 901px) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hero h1 { font-size: clamp(40px, 4.7vw, 92px); }
+  .gate-pic {
+    --gw: min(calc(50vw - 40px), 78vh * 1.0942);
+    --gh: calc(var(--gw) / 1.0942);
+    width: var(--gw); height: var(--gh);
+    left: calc(36px + (50vw - 40px - var(--gw)) / 2);
+  }
+}
+@media (min-width: 901px) {
+  .hero .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 32px; }
+  .hero .figures span { max-width: 12em; }
+}
