@@ -1,0 +1,5 @@
+node_modules/
+.env
+server/var/
+.taste-skill/
+.DS_Store
