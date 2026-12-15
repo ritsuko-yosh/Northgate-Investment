@@ -11,10 +11,9 @@ const fmtTime = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('en-US'
 let ME = null, N8N = 'demo', CURRENT_CLIENT = null, lastRoute = '';
 
 // ---------------- platform and motion ----------------
-const RM = matchMedia('(prefers-reduced-motion: reduce)');
-let REDUCED = RM.matches;
-const setMotion = () => { REDUCED = RM.matches; document.documentElement.classList.toggle('motion', !REDUCED); };
-setMotion(); RM.addEventListener?.('change', setMotion);
+// pref.js decides: the device's Reduce Motion setting by default, or the person's Motion switch.
+let REDUCED = document.documentElement.dataset.motion === 'off';
+document.documentElement.classList.toggle('motion', !REDUCED);
 const MAC = /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
 const TOUCH = matchMedia('(hover: none), (pointer: coarse)').matches || navigator.maxTouchPoints > 1 && !matchMedia('(pointer: fine)').matches;
 const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -101,7 +100,8 @@ async function boot() {
   tabs.style.gridTemplateColumns = `repeat(${tabItems.length}, 1fr)`;
   const role = { manager: `Relationship manager · ${ME.rm_id}`, auditor: 'Auditor · read-only', advisor: 'Licensed advisor', admin: 'Admin' }[ME.role];
   document.getElementById('me').innerHTML = `${ME.photo ? `<img src="${esc(ME.photo)}" alt="">` : `<span class="avatar">${esc(ME.name[0])}</span>`}
-    <div><b>${esc(ME.name)}</b><small>${esc(role)}</small></div><button type="button" id="signout">Sign out</button>`;
+    <div><b>${esc(ME.name)}</b><small>${esc(role)}</small></div><button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Motion</button><button type="button" id="signout">Sign out</button>`;
+  window.ngMotion?.paint();
   document.getElementById('signout').addEventListener('click', async () => { await post('/api/auth/signout'); sessionStorage.removeItem('ng_chat'); location.replace('/signin/'); });
   if (!sessionStorage.getItem('ng_disclosed')) { sessionStorage.setItem('ng_disclosed', '1'); window._disclose = me.disclosure; }
   if (canAsk()) initChat(me.disclosure, me.assistant);

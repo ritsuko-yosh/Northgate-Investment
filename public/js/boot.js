@@ -2,9 +2,8 @@
 (function () {
   var d = document.documentElement;
   d.classList.add('js');
-  // ?motion=on forces the scene for review; ?motion=off forces the still version.
-  var force = (location.search.match(/[?&]motion=(on|off)/) || [])[1];
-  var reduce = force === 'off' || (force !== 'on' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // pref.js has already decided (device setting, saved choice or ?motion=).
+  var reduce = d.dataset.motion === 'off';
   var small = window.matchMedia('(max-width: 900px)').matches;
   var gl = false;
   try {

@@ -53,6 +53,7 @@ a { color: inherit; }
 .brand img { width: 34px; height: 34px; }
 .brand span { font: 400 30px/1 var(--serif); letter-spacing: -0.01em; color: var(--mint); }
 .bar nav { display: flex; gap: 28px; margin-left: auto; }
+.bar nav + .motion-toggle { margin-left: 4px; }
 .bar nav a { font: 600 15px/1 var(--ui); text-decoration: none; color: var(--mint-soft); padding: 8px 0; transition: color .2s; }
 .bar nav a:hover { color: var(--mint); }
 
@@ -229,7 +230,8 @@ footer { margin-top: var(--gap); padding: 0 var(--margin) 40px; }
 }
 @media (max-width: 900px) {
   .bar nav { display: none; }
-  .bar { justify-content: space-between; }
+  .bar { justify-content: space-between; gap: 8px; }
+  .motion-toggle { margin-left: auto; }
   .hero { grid-template-columns: 1fr; padding-top: 112px; min-height: 0; }
   .hero-still { width: min(200px, 48%); grid-row: 2; justify-self: end; margin-top: -8px; }
   .hero { gap: 16px; padding-top: 104px; }
@@ -247,13 +249,26 @@ footer { margin-top: var(--gap); padding: 0 var(--margin) 40px; }
   body { font-size: 17px; }
   .brand span { font-size: 26px; }
   .bar .btn { padding: 0 14px; }
+  .motion-toggle { font-size: 0; gap: 0; padding: 10px 6px; }
   .split { grid-template-columns: 1fr; }
   .part { grid-template-columns: 92px 1fr 52px; }
   .pv-total b { font-size: 88px; }
   .pv-score, .pv-reply { padding: 20px; }
   .pv-head .pv-flag { margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
-  .js .reveal { opacity: 1; transform: none; }
-}
+/* Motion off (device setting or the Motion switch): pref.js adds .rm to <html>. */
+.rm * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+.rm .js .reveal, .rm.js .reveal { opacity: 1; transform: none; }
+
+/* ---------- motion switch ---------- */
+.motion-toggle { margin-left: 8px; border: 0; background: transparent; color: var(--mint-soft); font: 600 14px/1 var(--ui); padding: 10px 12px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background-color .2s, color .2s; }
+.motion-toggle::before { content: ""; width: 26px; height: 16px; border-radius: 999px; background: var(--deep); box-shadow: inset 0 0 0 2px var(--mint-soft); transition: background-color .2s; }
+.motion-toggle[aria-pressed="true"]::before { background: var(--lime); box-shadow: none; }
+.motion-toggle:hover { color: var(--mint); background: rgba(255,255,255,.06); }
+.bar:not(.scrolled) .motion-toggle::before { background: transparent; }
+.bar:not(.scrolled) .motion-toggle[aria-pressed="true"]::before { background: var(--lime); }
+
+/* ---------- the still dollar (phones and motion off) floats a little when motion is on ---------- */
+.hero-still img { width: 100%; height: auto; }
+html:not(.rm) .static .hero-still img, html.static:not(.rm) .hero-still img { animation: float 7s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }

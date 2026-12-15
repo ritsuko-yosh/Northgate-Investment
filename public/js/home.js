@@ -1,8 +1,7 @@
 // NorthGate homepage: preview interactions, reveals, and the Three.js + GSAP scene.
 const root = document.documentElement;
-// Same rule as boot.js: reduced motion wins, except ?motion=on (review) and ?motion=off.
-const FORCE = (location.search.match(/[?&]motion=(on|off)/) || [])[1];
-const REDUCE = FORCE === 'off' || (FORCE !== 'on' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+// pref.js decides: the device setting by default, or the visitor's Motion switch.
+const REDUCE = root.dataset.motion === 'off';
 
 // ---------------- dashboard preview (delivery disabled) ----------------
 (function preview() {
@@ -32,7 +31,7 @@ const REDUCE = FORCE === 'off' || (FORCE !== 'on' && window.matchMedia('(prefers
 // ---------------- staggered reveals ----------------
 (function reveals() {
   const items = [...document.querySelectorAll('.reveal')];
-  if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!('IntersectionObserver' in window) || REDUCE) {
     items.forEach((el) => el.classList.add('in'));
     return;
   }

@@ -3,71 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#E6F4E9">
+<meta name="theme-color" content="#071B16">
 <title>Secure sign in · NorthGate</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/app.css?v=6">
+<script src="/js/pref.js?v=1"></script>
+<link rel="stylesheet" href="/css/app.css?v=11">
+<link rel="stylesheet" href="/css/signin.css?v=1">
+<link rel="preload" as="image" href="/assets/dollar-3d.webp">
 </head>
-<body>
-<div class="signin">
-  <section class="signin-art" aria-label="About NorthGate">
-    <a class="home" href="/"><img src="/assets/logo-mark.svg" alt="" width="32" height="32">NorthGate</a>
-    <div>
-      <h1>Who should you call before their shares leave?</h1>
-      <p>Sign in to see your own ranked list, the evidence behind each score and the drafts waiting for your approval. You only see the clients assigned to you. Class prototype, synthetic data, not financial advice.</p>
+<body class="si-body">
+<div class="si">
+  <section class="si-art" aria-label="About NorthGate">
+    <div class="si-top">
+      <a class="si-home" href="/"><img src="/assets/logo-mark.svg" alt="" width="30" height="30">NorthGate</a>
+      <button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Motion</button>
     </div>
-    <img class="scene" id="scene" src="/assets/art/secure-sign-in.webp" alt="" width="640" height="427">
+    <div class="si-copy">
+      <h1>Who should you call before their shares leave?</h1>
+      <p>Your own ranked list, the evidence behind each score and the drafts waiting for your approval.</p>
+      <ul class="si-trust" aria-label="How sign-in protects client data">
+        <li><b>Two steps</b><span>A passcode, then a one-time code.</span></li>
+        <li><b>Only your clients</b><span>Every request is checked on the server.</span></li>
+        <li><b>Sessions end</b><span>After 30 idle minutes, 8 hours at most.</span></li>
+      </ul>
+    </div>
+    <figure class="si-dollar" id="dollar">
+      <img src="/assets/dollar-3d.webp" alt="" width="820" height="1160">
+    </figure>
+    <p class="si-fine">Class prototype. Northgate Investments is fictional, every client is synthetic, and nothing here is financial advice.</p>
   </section>
 
-  <section class="signin-form">
-    <div class="card">
-      <form id="step-1" novalidate>
-        <h2>Secure sign in</h2>
-        <p>Demo directory for the class prototype. In production this is the firm's single sign-on with multi-factor authentication.</p>
-        <div class="err" role="alert" id="err-1"></div>
-        <div class="field">
-          <label for="username">Sign in as</label>
-          <select id="username" required>
-            <optgroup label="Relationship managers">
-              <option value="pablo.spencer">Pablo Spencer · RM018</option>
-              <option value="jun.hussain">Jun Hussain · RM061</option>
-              <option value="nikhil.bailey">Nikhil Bailey · RM017</option>
-              <option value="pooja.lawson">Pooja Lawson · RM051</option>
-            </optgroup>
-            <optgroup label="Other roles">
-              <option value="avery.brooks">Avery Brooks · Licensed advisor</option>
-              <option value="rowan.ellis">Rowan Ellis · Auditor (read-only)</option>
-              <option value="casey.morgan">Casey Morgan · Admin</option>
-            </optgroup>
-          </select>
+  <section class="si-form">
+    <div class="si-card" id="card">
+      <ol class="si-steps" aria-label="Sign-in steps">
+        <li data-step="1" aria-current="step"><span>1</span>Who you are</li>
+        <li data-step="2"><span>2</span>Your code</li>
+        <li data-step="3"><span>3</span>Workspace</li>
+      </ol>
+
+      <form id="step-1" class="si-pane" novalidate>
+        <div class="si-head">
+          <div><h2>Secure sign in</h2><p>Demo directory for the class project. In production this is the firm's single sign-on with multi-factor authentication.</p></div>
+          <img class="si-art-sm" src="/assets/art/secure-sign-in.webp" alt="" width="96" height="64">
         </div>
+        <div class="err" role="alert" id="err-1"></div>
+        <fieldset class="who">
+          <legend>Sign in as</legend>
+          <div class="who-grid">
+            <label class="who-card"><input type="radio" name="user" value="pablo.spencer" checked><img src="/assets/rm_avatar.jpg" alt="" width="40" height="40"><span><b>Pablo Spencer</b><small>Relationship manager · RM018</small></span></label>
+            <label class="who-card"><input type="radio" name="user" value="jun.hussain"><img src="/assets/rm_RM061.jpg" alt="" width="40" height="40"><span><b>Jun Hussain</b><small>Relationship manager · RM061</small></span></label>
+            <label class="who-card"><input type="radio" name="user" value="nikhil.bailey"><img src="/assets/rm_RM017.jpg" alt="" width="40" height="40"><span><b>Nikhil Bailey</b><small>Relationship manager · RM017</small></span></label>
+            <label class="who-card"><input type="radio" name="user" value="pooja.lawson"><img src="/assets/rm_RM051.jpg" alt="" width="40" height="40"><span><b>Pooja Lawson</b><small>Relationship manager · RM051</small></span></label>
+          </div>
+          <div class="who-roles">
+            <label class="who-chip"><input type="radio" name="user" value="avery.brooks"><span><b>Avery Brooks</b> · Licensed advisor</span></label>
+            <label class="who-chip"><input type="radio" name="user" value="rowan.ellis"><span><b>Rowan Ellis</b> · Auditor, read-only</span></label>
+            <label class="who-chip"><input type="radio" name="user" value="casey.morgan"><span><b>Casey Morgan</b> · Admin</span></label>
+          </div>
+        </fieldset>
         <div class="field">
           <label for="passcode">Demo passcode</label>
-          <input id="passcode" type="password" autocomplete="current-password" required>
-          <small>Set by whoever runs the server (DEMO_PASSCODE in .env).</small>
+          <div class="pw">
+            <input id="passcode" type="password" autocomplete="current-password" required aria-describedby="pw-help caps">
+            <button type="button" id="pw-show" aria-pressed="false" aria-controls="passcode">Show</button>
+          </div>
+          <small id="caps" class="caps" hidden>Caps Lock is on.</small>
+          <small id="pw-help">Set by whoever runs the server (DEMO_PASSCODE in .env).</small>
         </div>
-        <button class="btn btn-primary btn-block" type="submit">Continue</button>
+        <button class="btn btn-primary btn-block si-go" type="submit"><span>Continue</span></button>
       </form>
 
-      <form id="step-2" hidden novalidate>
-        <h2>Enter your code</h2>
-        <p>Simulated second factor: the six-digit code is printed in the server console, standing in for an authenticator app. It expires in five minutes.</p>
-        <div class="err" role="alert" id="err-2"></div>
-        <div class="field">
-          <label for="code">One-time code</label>
-          <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <form id="step-2" class="si-pane" hidden novalidate>
+        <div class="si-head">
+          <div><h2>Enter your code</h2><p>For <b id="who-name">Pablo Spencer</b>. Simulated second factor: the six-digit code is printed in the server console, standing in for an authenticator app.</p></div>
+          <img class="si-art-sm" src="/assets/art/two-step-verification.webp" alt="" width="96" height="64">
         </div>
-        <button class="btn btn-primary btn-block" type="submit">Verify and sign in</button>
-        <p class="fine"><a href="/signin/">Start again</a></p>
+        <div class="err" role="alert" id="err-2"></div>
+        <fieldset class="otp" id="otp">
+          <legend>One-time code</legend>
+          <div class="otp-row">
+            <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Digit 1 of 6">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 2 of 6">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 3 of 6">
+            <span class="otp-gap" aria-hidden="true"></span>
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 4 of 6">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 5 of 6">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 6 of 6">
+          </div>
+        </fieldset>
+        <div class="ttl">
+          <svg viewBox="0 0 36 36" aria-hidden="true"><circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" id="ttl-ring" cx="18" cy="18" r="15"/></svg>
+          <span>Code expires in <b id="ttl">5:00</b></span>
+        </div>
+        <button class="btn btn-primary btn-block si-go" type="submit"><span>Verify and sign in</span></button>
+        <p class="fine"><button type="button" class="linkish" id="restart">Use a different account</button></p>
       </form>
-      <p class="fine">Sessions end after 30 minutes without activity and after 8 hours in all.</p>
+
+      <div id="step-3" class="si-pane si-done" hidden tabindex="-1">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="M19 33l9 9 17-19"/></svg>
+        <h2>You're in</h2>
+        <p id="done-msg" role="status">Opening your workspace…</p>
+      </div>
+
+      <p class="fine si-foot">Sessions end after 30 minutes without activity and after 8 hours in all.</p>
     </div>
   </section>
 </div>
-<script type="module" src="/js/signin.js?v=2"></script>
+<script type="module" src="/js/signin.js?v=3"></script>
 </body>
 </html>

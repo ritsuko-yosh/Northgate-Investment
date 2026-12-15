@@ -369,10 +369,13 @@ dialog textarea { min-height: 120px; }
   .signin-art .scene { width: min(420px, 100%); }
 }
 @media (forced-colors: active) { .panel, .bubble, .chat { border: 1px solid CanvasText; } .abc i, .bar-row .fill, .tl .win { background: Highlight; } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-}
+/* Motion off (device setting or the Motion switch): pref.js adds .rm to <html>. */
+.rm *, .rm *::before, .rm *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+.rm::view-transition-old(root), .rm::view-transition-new(root) { animation: none; }
+.side .me .motion-toggle { grid-column: 1 / -1; margin-top: 8px; display: inline-flex; align-items: center; gap: 10px; background: transparent; border: 0; color: var(--jade); font: 600 13px/1 var(--ui); padding: 6px 2px; cursor: pointer; justify-self: start; min-height: 0; }
+.side .me .motion-toggle::before { content: ""; width: 26px; height: 16px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--jade); transition: background-color .2s; }
+.side .me .motion-toggle[aria-pressed="true"]::before { background: var(--lime); box-shadow: none; }
+.side .me .motion-toggle:hover { color: var(--mint); }
 [data-mt="8"] { margin-top: 8px; } [data-mt="10"] { margin-top: 10px; } [data-mt="16"] { margin-top: 16px; } [data-mt="18"] { margin-top: 18px; }
 [data-mb="12"] { margin-bottom: 12px; } [data-my="10"] { margin: 10px 0; } [data-my="16"] { margin: 16px 0; }
 
