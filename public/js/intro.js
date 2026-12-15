@@ -14,7 +14,6 @@ function run() {
   const compass = intro.querySelector('.intro-compass');
   const target = document.querySelector('.bar .brand');
   const film = document.querySelector('.film');
-  try { sessionStorage.setItem('ng_intro', '1'); } catch (e) { /* private mode */ }
   root.classList.add('intro-fly');   // the live compass waits out of sight until the flying one lands on it
 
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));

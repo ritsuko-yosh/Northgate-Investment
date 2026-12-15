@@ -1,12 +1,12 @@
 // Motion preference, shared by the home page, sign-in and the workspace. Runs in <head> before paint.
-// Default: follow the device (Reduce Motion means motion off). A visitor can turn motion on or off
-// with any [data-motion-toggle] button; the choice is kept in localStorage. ?motion=on|off overrides for review.
+// Default: motion on for everyone. A visitor turns it off (or back on) with any [data-motion-toggle]
+// button; the choice is kept in localStorage. ?motion=on|off overrides for review.
 (function () {
   var d = document.documentElement, saved = null;
   try { saved = localStorage.getItem('ng_motion'); } catch (e) { saved = null; }
   var forced = (location.search.match(/[?&]motion=(on|off)/) || [])[1];
   var system = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var on = forced ? forced === 'on' : saved ? saved === 'on' : !system;
+  var on = forced ? forced === 'on' : saved ? saved === 'on' : true;
   d.dataset.motion = on ? 'on' : 'off';
   d.classList.toggle('rm', !on);
 
@@ -16,9 +16,9 @@
       var b = els[i];
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.textContent = on ? 'Motion on' : 'Motion off';
-      b.title = system
-        ? (on ? 'Your device asks for reduced motion. Turn motion off again.' : 'Your device asks for reduced motion, so motion is off. Turn it on for this site.')
-        : (on ? 'Turn animations off.' : 'Turn animations on.');
+      b.title = on
+        ? (system ? 'Your device asks for reduced motion. Turn animations off.' : 'Turn animations off.')
+        : 'Turn animations on.';
     }
   }
   function set(value) {
