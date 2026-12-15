@@ -268,7 +268,442 @@ footer { margin-top: var(--gap); padding: 0 var(--margin) 40px; }
 .bar:not(.scrolled) .motion-toggle::before { background: transparent; }
 .bar:not(.scrolled) .motion-toggle[aria-pressed="true"]::before { background: var(--lime); }
 
-/* ---------- the still dollar (phones and motion off) floats a little when motion is on ---------- */
+/* ---------- the still compass (phones and motion off) floats a little when motion is on ---------- */
 .hero-still img { width: 100%; height: auto; }
 html:not(.rm) .static .hero-still img, html.static:not(.rm) .hero-still img { animation: float 7s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }
+
+/* In-page links glide instead of jumping (never under reduced motion: .rm turns it off). */
+html { scroll-behavior: smooth; }
+/* Phones with motion on: the Higgsfield clip of the needle swinging plays over its own first frame. */
+.hero-still { position: relative; }
+.hero-still video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s var(--ease-out); mix-blend-mode: lighten; }
+.hero-still video.on { opacity: 1; }
+.hero-still.playing img { opacity: 0; transition: opacity .6s var(--ease-out); }
+.hero-still.playing img { animation: none; }
+html:not(.rm) .static .hero-still video, html.static:not(.rm) .hero-still video { animation: float 7s ease-in-out infinite; }
+.webgl #stage { opacity: 0; transition: opacity 1.4s var(--ease-out); }
+.webgl.scene-ready #stage { opacity: 1; }
+/* Phones: the switch shows only its track (this sits after the base switch rule so it wins). */
+@media (max-width: 560px) {
+  .motion-toggle { font-size: 0; gap: 0; padding: 10px 6px; }
+}
+/* Fade the clip's edges so its frame never shows as a box. */
+.hero-still video { -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); mask-image: radial-gradient(closest-side, #000 80%, transparent 100%); }
+.bar .btn { white-space: nowrap; }
+
+/* ---------- the gold compass film (film.js): fixed on the right, scroll plays it ---------- */
+.film { position: fixed; z-index: 0; pointer-events: none; right: var(--margin); top: 50%; width: min(40vw, 74vh); aspect-ratio: 1 / 1; transform: translate3d(0, calc(-50% + var(--drift, 0px)), 0); will-change: transform, opacity; }
+.film > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); }
+.film-clip { opacity: 0; mix-blend-mode: lighten; }
+.film-still-b { opacity: 0; }
+.rm .film-still { transition: opacity .6s linear !important; }
+main, footer { position: relative; z-index: 1; }
+
+/* The film owns the right side, so every section reads in the left column. */
+.signals-scene { grid-template-columns: minmax(0, 7fr) 5fr; min-height: 0; }
+.signals-scene > * { grid-column: 1; }
+.signals-intro, .static .signals-intro { position: static; }
+.signals { padding: 16vh 0 26vh; gap: 24vh; }
+.static .signals { padding: 16vh 0 26vh; gap: 24vh; }
+.meet { grid-template-columns: minmax(0, 7fr) 5fr; }
+
+@media (max-width: 900px) {
+  /* Phones: the same film, lower right, under the copy. It dims once the hero is behind you. */
+  .film { top: auto; bottom: 2vh; right: -8vw; width: min(78vw, 46vh); transform: translate3d(0, var(--drift, 0px), 0); transition: filter .6s var(--ease-out); }
+  .film-dim .film { filter: brightness(.34) saturate(.8); }
+  .hero { padding-bottom: min(70vw, 42vh); }
+  .signals-scene, .meet { grid-template-columns: 1fr; }
+  .signals, .static .signals { padding: 24px 0 0; gap: 56px; }
+}
+
+/* ---------- gold and ivory: the compass's metal carried into the page ---------- */
+:root { --gold: #C9A24A; --gold-soft: #E2C36E; --gold-deep: #8A6A22; --ivory: #F3EBD8; --ivory-2: #E9DEC4; }
+::selection { background: var(--gold-soft); color: var(--obsidian); }
+.stat { color: var(--gold-soft); }
+.signal p b { color: var(--gold-soft); }
+.bar .progress { background: var(--gold); }
+.footer-name { color: var(--gold-deep); }
+/* Guardrails sit on a full ivory field: the one warm, light screen on the page. */
+.guard { margin-top: var(--gap); padding-top: clamp(80px, 12vh, 140px); padding-bottom: clamp(80px, 12vh, 140px); background: var(--ivory); color: var(--ink-dark); }
+.guard h2 { color: var(--ink-dark); }
+.guard p { color: #2B3A31; }
+.guard li { background: var(--ivory-2); }
+.guard li b { color: var(--ink-dark); }
+.guard li span { color: #5B4A22; }
+.guard .btn-quiet { background: var(--ink-dark); color: var(--ivory); }
+.guard .btn-quiet:hover { background: #12342A; }
+.guard :focus-visible { outline-color: var(--gold-deep); }
+
+/* The film: a gold glow answers the pointer, and a small hint says what to do. */
+.film-hint { position: fixed; z-index: 0; pointer-events: none; right: var(--margin); top: calc(50% + min(20vw, 37vh)); width: min(40vw, 74vh); margin: 0; text-align: center; font: 500 13px/1 var(--ui); color: var(--gold-soft); transition: opacity .5s var(--ease-out); }
+.film-hint.done { opacity: 0 !important; }
+.film-hint .h-touch { display: none; }
+@media (hover: none) { .film-hint .h-mouse { display: none; } .film-hint .h-touch { display: inline; } }
+.rm .film-hint { display: none; }
+@media (max-width: 900px) { .film-hint { top: auto; bottom: calc(2vh + min(78vw, 46vh)); right: -8vw; width: min(78vw, 46vh); } }
+
+/* Luxury pass: warm ivory headlines, gold actions and figures, emerald kept for the product itself. */
+h1, h2, .brand span { color: var(--ivory); }
+.btn-primary { background: var(--gold); color: var(--obsidian); }
+.btn-primary:hover { background: var(--gold-soft); color: var(--obsidian); }
+.how b { color: var(--gold-soft); }
+.lede { color: #E9E3D2; }
+:focus-visible { outline-color: var(--gold-soft); }
+.guard h2 { color: var(--ink-dark); }
+/* Blend the whole film layer with the page, so the clips' dark ground disappears into the page colour. */
+.film { mix-blend-mode: lighten; will-change: transform; }
+.film-clip { mix-blend-mode: normal; }
+/* The coin behind the compass, seen through a soft lens that follows the pointer. */
+.film > .film-peek { visibility: hidden; z-index: 2; -webkit-mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 50%), #000 calc(var(--lr, 0%) * .72), transparent var(--lr, 0%)); mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 50%), #000 calc(var(--lr, 0%) * .72), transparent var(--lr, 0%)); }
+.rm .film-peek { display: none; }
+@media (max-width: 900px) {
+  .film { width: min(60vw, 34vh); bottom: -3vh; right: -6vw; }
+  .film-hint { width: min(60vw, 34vh); right: -6vw; bottom: calc(min(60vw, 34vh) - 3vh); }
+  .hero { padding-bottom: 22vh; }
+}
+
+/* ---------- film v4: a body that can wobble, an assembled mark, a jelly ripple ---------- */
+.film > .film-body { position: absolute; inset: 0; -webkit-mask-image: none; mask-image: none; transform-origin: 50% 50%; will-change: transform; }
+.film-body > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.film-body > video, .film-body > .film-peek { -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); }
+.film-body > .film-peek { -webkit-mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 50%), #000 calc(var(--lr, 0%) * .72), transparent var(--lr, 0%)); mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 50%), #000 calc(var(--lr, 0%) * .72), transparent var(--lr, 0%)); visibility: hidden; z-index: 3; }
+.film-body.jelly { filter: url(#jelly); }
+.film-mark { pointer-events: none; z-index: 2; visibility: hidden; }
+.film-mark img { position: absolute; display: block; will-change: transform, opacity; }
+/* Piece positions measured on the 1024px render of the mark. */
+.fm-pillar { top: 14.65%; width: 21.29%; height: 69.92%; transform-origin: 50% 100%; }
+.fm-left { left: 14.26%; }
+.fm-right { left: 64.06%; }
+.fm-needle { inset: 0; width: 100%; height: 100%; transform-origin: 49.9% 47.95%; }
+.fx { position: absolute; width: 0; height: 0; overflow: hidden; }
+.rm .film-mark { display: none; }
+
+/* ---------- entrance: coin → N → header logo (intro.js) ---------- */
+.brand img { width: 38px; height: 38px; }
+.intro { display: none; }
+.intro-play .intro { display: block; position: fixed; inset: 0; z-index: 200; pointer-events: none; }
+.intro::before { content: ""; position: absolute; inset: 0; background: var(--obsidian); opacity: var(--veil, 1); }
+.intro-play .brand img { opacity: 0; }
+.intro-play .bar .brand { opacity: 0; }
+/* The name in the middle uses the header logo's own proportions (38px mark, 12px gap, 30px serif), scaled up,
+   so it lands on the logo exactly. */
+.intro-brand { position: absolute; z-index: 2; left: 50%; top: 42%; display: flex; align-items: center; gap: .4em; font: 400 clamp(56px, 9vw, 150px)/1 var(--serif); letter-spacing: -0.01em; color: var(--ivory); transform-origin: 0 0; will-change: transform; translate: -50% -50%; }
+.ib-mark { width: 1.2667em; height: 1.2667em; opacity: 0; }
+.ib-word { display: flex; }
+.ib-l { display: inline-block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.ib-l > span { display: inline-block; transform: translateY(105%); will-change: transform; }
+.intro-compass { position: absolute; left: 0; top: 0; opacity: 0; transform-origin: 50% 50%; will-change: transform, opacity; }
+.rm .intro { display: none !important; }
+
+/* =====================================================================
+   Six chapters (chapters.js). The page colour follows the story:
+   obsidian → obsidian → deep emerald → ivory paper → obsidian → obsidian.
+   ===================================================================== */
+:root { --emerald: #0E3A2B; --g-intent: #E2C36E; --g-behavior: #47AD79; --g-relationship: #8CCB9B; }
+body { background: var(--field, var(--obsidian)); }
+/* Without the script the chapters carry their own colour. */
+html:not(.js) .meet { background: var(--emerald); }
+html:not(.js) .why { background: var(--ivory); padding-top: 80px; padding-bottom: 80px; }
+
+/* ---------- chapter rail ---------- */
+.rail { position: fixed; left: 16px; top: 50%; z-index: 25; display: grid; gap: 10px; transform: translateY(-50%); }
+.rail a { position: relative; display: block; width: 6px; height: 6px; border-radius: 3px; background: rgba(226, 195, 110, .38); transition: height .35s var(--ease-out), background-color .35s; }
+.rail a::after { content: ""; position: absolute; inset: -6px -10px; }
+.rail a[aria-current] { height: 30px; background: var(--gold); }
+.rail a span { position: absolute; left: 18px; top: 50%; transform: translate(-6px, -50%); opacity: 0; white-space: nowrap; pointer-events: none; background: var(--obsidian); color: var(--ivory); font: 600 13px/1 var(--ui); padding: 8px 12px; border-radius: 999px; transition: opacity .2s, transform .25s var(--ease-out); }
+.rail a:hover span, .rail a:focus-visible span { opacity: 1; transform: translate(0, -50%); }
+.on-light .rail a { background: rgba(138, 106, 34, .35); }
+.on-light .rail a[aria-current] { background: var(--gold-deep); }
+@media (max-width: 1100px) { .rail { display: none; } }
+
+/* ---------- 1. the compass: three figures under the actions ---------- */
+.figures { list-style: none; margin: 48px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 20px 52px; }
+.figures b { display: block; font: 400 clamp(40px, 3.6vw, 62px)/1 var(--serif); letter-spacing: -0.02em; color: var(--gold-soft); font-variant-numeric: tabular-nums; }
+.figures span { display: block; margin-top: 8px; max-width: 13em; font-size: 15px; line-height: 1.4; color: var(--mint-soft); }
+
+/* ---------- 2. the signals: quotes on the left, Luis's tally holds beside them ---------- */
+.signals-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr); gap: 48px; align-items: start; }
+.signal p b { font-weight: 700; }
+.signal[data-group="intent"] p b { color: var(--g-intent); }
+.signal[data-group="behavior"] p b { color: var(--g-behavior); }
+.signal[data-group="relationship"] p b { color: var(--g-relationship); }
+.tally { position: sticky; top: calc(50vh - 170px); margin-top: 16vh; }
+.tally-who { font: 600 14px/1.4 var(--data); color: var(--mint-soft); }
+.tally-total { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
+.tally-total b { font: 400 clamp(96px, 9vw, 150px)/.8 var(--serif); letter-spacing: -0.04em; color: var(--gold-soft); font-variant-numeric: tabular-nums; min-width: 1.1em; }
+.tally-total span { font-size: 16px; color: var(--mint-soft); }
+.tally-parts { list-style: none; margin: 30px 0 0; padding: 0; display: grid; gap: 14px; }
+.tally-parts li { display: grid; grid-template-columns: 96px 1fr 58px; align-items: center; gap: 12px; font: 600 14px/1 var(--data); color: var(--mint); }
+.tally-parts output { text-align: right; font-variant-numeric: tabular-nums; color: var(--mint-soft); }
+.tbar { height: 8px; border-radius: 4px; background: #15392D; overflow: hidden; }
+.tbar i { display: block; height: 100%; border-radius: 4px; transform-origin: left center; }
+.g-intent .tbar i { width: 55%; background: var(--g-intent); }
+.g-behavior .tbar i { width: 85%; background: var(--g-behavior); }
+.g-relationship .tbar i { width: 85%; background: var(--g-relationship); }
+.tally-note { margin-top: 24px; font-size: 14px; line-height: 1.5; color: var(--mint-soft); max-width: 22em; }
+/* Live: groups start empty and fill as their signal passes. */
+.ch-live .tally-parts li { opacity: .45; transition: opacity .4s var(--ease-out); }
+.ch-live .tally-parts li.lit { opacity: 1; }
+.ch-live .tbar i { transform: scaleX(0); transition: transform .9s var(--ease-out); }
+.ch-live .lit .tbar i { transform: none; }
+
+/* ---------- 3. meet NorthGate: deep emerald, holds while the gold track fills ---------- */
+.meet { display: block; min-height: 0; }
+.meet-pin { display: grid; grid-template-columns: minmax(0, 7fr) 5fr; gap: 48px; align-items: center; min-height: 100vh; padding: 96px 0 48px; }
+.meet-copy { grid-column: 1; }
+@media (min-width: 901px) {
+  html:not(.rm) .meet { height: 200vh; }
+  html:not(.rm) .meet-pin { position: sticky; top: 0; height: 100vh; min-height: 0; }
+}
+.steps { position: relative; list-style: none; margin: 64px 0 0; padding: 34px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+.steps::before, .steps::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 2px; }
+.steps::before { background: rgba(226, 195, 110, .2); }
+.steps::after { background: var(--gold); transform: scaleX(var(--p, 1)); transform-origin: left center; }
+.steps li { position: relative; transition: opacity .45s var(--ease-out), transform .45s var(--ease-out); }
+.steps li::before { content: ""; position: absolute; left: 0; top: -41px; width: 18px; height: 18px; border-radius: 50%; background: var(--emerald); box-shadow: inset 0 0 0 4px var(--gold); transition: background-color .35s, transform .35s var(--ease-out); }
+.steps li b { display: block; font: 400 clamp(28px, 2.4vw, 40px)/1 var(--serif); color: var(--ivory); letter-spacing: -0.01em; }
+.steps li span { display: block; margin-top: 10px; font-size: 15px; line-height: 1.4; color: var(--mint); }
+.steps li.on::before, html:not(.ch-live) .steps li::before { background: var(--gold); transform: scale(1.12); }
+.ch-live .steps li:not(.on) { opacity: .4; transform: translateY(6px); }
+.meet .split { margin-top: 56px; }
+
+/* ---------- 4. Luis's file: the one ivory chapter, a paper file on a paper field ---------- */
+.why { color: var(--ink-dark); padding-bottom: 0; }
+.why h2 { color: var(--ink-dark); }
+.why-head p { color: #2B3A31; }
+.why :focus-visible { outline-color: var(--gold-deep); }
+.preview { background: #FBF7EE; border-radius: 4px; box-shadow: none; }
+.pv-head { background: var(--ivory-2); }
+.pv-total b { color: var(--gold-deep); }
+.reasons details { background: #F2EAD7; }
+.reasons summary { grid-template-columns: 1fr auto auto 18px; }
+.reasons summary:hover { background: #EADFC6; }
+.reasons summary::after, .reasons summary b { color: var(--gold-deep); }
+.steps, .tbar { -webkit-tap-highlight-color: transparent; }
+.parts .track { background: #E6DABF; }
+.part.g-intent .fill { background: #B8862F; }
+.part.g-behavior .fill { background: var(--brand); }
+.part.g-relationship .fill { background: #5E9F76; }
+.tag { font: 600 12px/1 var(--data); font-style: normal; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+.t-intent { background: #F0DDAF; color: #5B4310; }
+.t-behavior { background: #CFE6D6; color: #1E5A38; }
+.t-relationship { background: #E1EFE5; color: #2F6A47; }
+.pv-reply { background: #F6EFDF; }
+.msg, .approve, .checks span { background: var(--ivory-2); }
+.draft { background: #FFFDF8; }
+.approve .b-edit, .approve .b-reject { background: #FFFDF8; }
+.approve .b-edit:hover, .approve .b-reject:hover { background: var(--ivory); }
+.approve .b-approve[disabled] { background: #CFC4A8; color: #5E5537; }
+
+/* ---------- 5. guardrails: back on obsidian, four refusals as large lines ---------- */
+.guard { background: none; color: var(--mint); padding-top: 0; padding-bottom: 0; grid-template-columns: 5fr 7fr; align-items: start; }
+.guard h2 { color: var(--ivory); font-size: clamp(40px, 5vw, 92px); }
+.guard p { color: var(--mint); margin-top: 32px; max-width: 26em; }
+.guard .refusals { display: grid; grid-template-columns: 1fr; gap: 44px; padding-top: 8px; }
+.guard .refusals li { background: none; padding: 0; display: grid; grid-template-columns: 22px 1fr; column-gap: 26px; }
+.guard .refusals li::before { content: ""; grid-row: 1 / span 2; width: 14px; height: 14px; margin-top: .9em; background: var(--gold); transform: rotate(45deg); }
+.guard .refusals b { font: 400 clamp(32px, 3.2vw, 52px)/1.04 var(--serif); color: var(--ivory); letter-spacing: -0.01em; }
+.guard .refusals span { margin-top: 10px; font-size: 17px; color: var(--jade); }
+.guard :focus-visible { outline-color: var(--gold-soft); }
+
+/* ---------- 6. begin: the mark, one sentence, two actions ---------- */
+.begin { margin-top: var(--gap); display: grid; justify-items: start; gap: 36px; }
+.begin-mark { width: clamp(96px, 9vw, 140px); height: auto; }
+.begin h2 { font-size: clamp(48px, 7vw, 128px); max-width: 11em; }
+.begin .close { margin-top: 0; width: 100%; }
+.close-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* The film blends with dark ground only; while the mark stands on emerald it is drawn as is. */
+.film.solid { mix-blend-mode: normal; }
+
+@media (max-width: 900px) {
+  .signals-body { grid-template-columns: 1fr; gap: 56px; }
+  .tally { position: static; margin-top: 0; }
+  .meet-pin { grid-template-columns: 1fr; min-height: 0; padding: 0; }
+  .steps { grid-template-columns: 1fr; gap: 28px; padding: 0 0 0 40px; margin-top: 48px; }
+  .steps::before, .steps::after { left: 7px; right: auto; top: 6px; bottom: 6px; width: 4px; height: auto; }
+  .steps::after { transform: scaleY(var(--p, 1)); transform-origin: center top; }
+  .steps li::before { left: -40px; top: 4px; }
+  .guard { grid-template-columns: 1fr; }
+  .guard .refusals { gap: 32px; }
+  .figures { gap: 18px 32px; }
+}
+/* Phones: the figures sit in one row; the dimmed film stays blended so it never shows as dark shapes. */
+.film-dim .film.solid { mix-blend-mode: lighten; }
+.part output { white-space: nowrap; }
+@media (max-width: 560px) {
+  .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 36px; }
+  .figures b { font-size: 34px; }
+  .figures span { font-size: 13px; }
+  .part { grid-template-columns: 88px 1fr 62px; }
+  .reasons summary { grid-template-columns: 1fr auto 18px; }
+  .reasons summary .tag { grid-column: 1; grid-row: 2; justify-self: start; margin-top: -4px; }
+  .reasons summary b { grid-column: 2; grid-row: 1; }
+  .reasons summary::after { grid-column: 3; grid-row: 1; }
+}
+
+/* Text follows the field (chapters.js sets .on-light at the colour change's midpoint),
+   so whatever is on screen stays readable while the page turns from emerald to ivory and back. */
+main h2, main q, main p, .steps li b, .steps li span, .refusals b, .refusals span { transition: color .35s; }
+.why { color: var(--mint); }
+.why h2 { color: var(--ivory); }
+.why-head p { color: var(--mint); }
+.on-light .why, html:not(.js) .why { color: var(--ink-dark); }
+.on-light main h2, html:not(.js) .why h2 { color: var(--ink-dark); }
+.on-light .why-head p, html:not(.js) .why-head p { color: #2B3A31; }
+.on-light .meet .promise, .on-light .steps li span, .on-light .meet .split p, .on-light .guard p,
+.on-light .refusals span, .on-light .signal p, .on-light .tally-note, .on-light .tally-who { color: #3D4A40; }
+.on-light .steps li b, .on-light .refusals b, .on-light .signal q { color: var(--ink-dark); }
+.on-light .stat { color: var(--gold-deep); }
+.on-light .steps::before { background: rgba(138, 106, 34, .25); }
+.on-light .steps::after { background: var(--gold-deep); }
+.on-light .steps li::before { background: var(--ivory); box-shadow: inset 0 0 0 4px var(--gold-deep); }
+.on-light .steps li.on::before { background: var(--gold-deep); }
+
+/* Phones: a smaller compass tucked into the corner, clear of the hero's words. */
+@media (max-width: 560px) {
+  .film { width: min(44vw, 28vh); bottom: -2vh; right: -4vw; }
+  .film-hint { width: min(44vw, 28vh); right: -4vw; bottom: calc(min(44vw, 28vh) - 2vh); }
+  .hero .fine { padding-right: 36vw; }
+}
+
+/* =====================================================================
+   Phones and tablets
+   ===================================================================== */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+a, button, summary, label { -webkit-tap-highlight-color: transparent; }
+.bar { padding-top: calc(14px + env(safe-area-inset-top)); padding-left: max(var(--margin), env(safe-area-inset-left)); padding-right: max(var(--margin), env(safe-area-inset-right)); }
+.chap-pill { display: none; }
+@media (max-width: 1100px) {
+  /* The chapter pill: names where you are; tap it for the list of chapters. */
+  .chap-pill { display: inline-flex; position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; align-items: center; gap: 10px; min-height: 46px; padding: 0 18px 0 16px; border: 0; border-radius: 999px; background: var(--deep); color: var(--ivory); font: 600 15px/1 var(--ui); cursor: pointer; opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity .3s, transform .4s var(--ease-out), background-color .3s; }
+  .pill-on .chap-pill { opacity: 1; transform: none; pointer-events: auto; }
+  .chap-pill:active { transform: scale(.96); }
+  .cp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+  .chap-pill::after { content: ""; width: 7px; height: 7px; margin-left: 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(2px) rotate(-135deg); }
+  .on-light .chap-pill { background: var(--ink-dark); }
+  /* The rail becomes the sheet the pill opens. */
+  .rail { display: grid; left: 16px; top: auto; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 40; min-width: 230px; gap: 2px; padding: 8px; border-radius: 18px; background: var(--deep); transform: translateY(10px); opacity: 0; pointer-events: none; transition: opacity .25s, transform .35s var(--ease-out); }
+  .rail.open { opacity: 1; transform: none; pointer-events: auto; }
+  .rail a, .on-light .rail a { width: auto; height: auto; background: none; border-radius: 12px; padding: 14px 14px; text-decoration: none; }
+  .rail a::after { display: none; }
+  .rail a span, .rail a:hover span, .rail a:focus-visible span { position: static; opacity: 1; transform: none; background: none; padding: 0; font-size: 16px; color: var(--mint); }
+  .rail a[aria-current], .on-light .rail a[aria-current] { height: auto; background: rgba(226, 195, 110, .14); }
+  .rail a[aria-current] span { color: var(--gold-soft); }
+  .rail a:active { background: rgba(226, 195, 110, .22); }
+}
+@media (max-width: 900px) {
+  /* Luis's tally rides along the bottom of the screen while his signals pass, then settles under them. */
+  .tally { position: sticky; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 3; margin-top: 0; padding: 14px 16px 16px; border-radius: 18px; background: #0F2E24; display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
+  .tally-who { grid-column: 1 / -1; font-size: 12px; }
+  .tally-total { margin: 0; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .tally-total b { font-size: 64px; min-width: 0; }
+  .tally-total span { font-size: 12px; }
+  .tally-parts { margin: 0; gap: 7px; }
+  .tally-parts li { grid-template-columns: 74px 1fr 40px; gap: 8px; font-size: 12px; }
+  .tally-note { grid-column: 1 / -1; margin-top: 4px; font-size: 12px; }
+  .signals { padding-bottom: 8px; }
+  /* Comfortable thumbs. */
+  .reasons summary { min-height: 52px; }
+  .approve button { min-height: 46px; }
+  .draft-body { overscroll-behavior: contain; }
+  .begin .close-actions .btn { flex: 1 1 auto; }
+}
+@media (max-width: 560px) {
+  .brand { gap: 8px; }
+  .brand img { width: 32px; height: 32px; }
+  .brand span { font-size: 24px; }
+  .bar { gap: 6px; }
+  .intro-brand { font-size: 40px; gap: .33em; }
+  .ib-mark { width: 1.3333em; height: 1.3333em; }
+}
+@media (max-width: 900px) {
+  .tally-parts li { grid-template-columns: 74px 1fr 52px; }
+  .tally-parts output { white-space: nowrap; text-align: right; }
+}
+/* Phones: the compass steps aside while Luis's tally rides the bottom of the screen. */
+@media (max-width: 900px) {
+  .film-body { transition: opacity .35s; }
+  .in-signals .film-body, .in-signals .film-hint { opacity: 0; }
+}
+
+/* =====================================================================
+   One palette, four colours: obsidian ground, emerald fields, gold for
+   what matters, warm ivory for words. The cool mints and lime are retired
+   so nothing on the page fights the gold.
+   ===================================================================== */
+:root {
+  --mint: #EFE8D6;          /* words on dark: warm ivory, not cool mint */
+  --mint-soft: #BDB5A0;     /* secondary words: warm stone */
+  --lime: var(--gold-soft);
+  --g-relationship: #E9DEC4;
+  --emerald: #0E3A2B;
+  --emerald-2: #0A2F22;
+}
+.btn-quiet { background: rgba(243, 235, 216, .09); color: var(--ivory); }
+.btn-quiet:hover { background: rgba(243, 235, 216, .16); }
+.tm .btn-quiet { transition: transform .35s var(--ease-out), background-color .2s; }
+
+/* The gate: a travertine doorway the compass stands in on arrival. chapters.js places the
+   compass in .gate-door, then lets it grow back to its own place as the page scrolls. */
+.hero { position: relative; }
+.gate { display: none; }
+@media (min-width: 901px) {
+  /* .gate is a full-width, screen-tall box that crops; .gate-pic is the picture inside it. */
+  .gate { display: block; position: absolute; z-index: 0; pointer-events: none; left: 0; top: 0; width: 100%; height: 100vh; overflow: hidden; }
+  .gate-pic {
+    /* Starts just past the headline and runs off the right edge, so the doorway stays large. */
+    --gh: min(78vh, 52vw);
+    position: absolute; left: 59vw; top: max(92px, calc(50vh - var(--gh) * .506));
+    height: var(--gh); width: calc(var(--gh) * 1.0942);
+  }
+  .gate img { display: block; width: 100%; height: 100%; }
+  .gate-door { position: absolute; left: 44.89%; width: 24.62%; top: 29.61%; height: 42.03%; }
+  .gate-on .film-hint { display: none; }
+  .hero .fine { max-width: 34em; }
+}
+
+/* The close is set on a field of gold: the one chapter where gold is the ground, not the accent. */
+.on-light .begin .btn-primary { background: var(--obsidian); color: var(--ivory); }
+.on-light .begin .btn-primary:hover { background: var(--emerald); color: var(--ivory); }
+.on-light .begin .btn-quiet { background: rgba(7, 27, 22, .12); color: var(--obsidian); }
+.on-light .begin .btn-quiet:hover { background: rgba(7, 27, 22, .2); }
+.on-light .begin p, .on-light .site-foot, .on-light .site-foot a, .on-light footer, .on-light footer a { color: var(--ink-dark); }
+.footer-name { transition: color .35s; }
+.on-light .footer-name { color: var(--obsidian); }
+.on-light .footer-row { color: #3A2F12; }
+.intro-fly .film-body { opacity: 0; }
+.bar nav a, .motion-toggle, .bar .btn { white-space: nowrap; }
+
+/* Art from the Northgate asset pack: one engraving per step of the monthly run, and the city
+   engraving at the head of Luis's file. All decorative (alt=""); the words carry the meaning. */
+.step-art { display: block; width: clamp(64px, 6vw, 92px); height: auto; aspect-ratio: 1; object-fit: contain; margin: 0 0 14px -6px; }
+@media (max-height: 820px) and (min-width: 901px) { .step-art { width: 60px; margin-bottom: 8px; } }
+.why-city { display: block; width: min(100%, 980px); height: auto; aspect-ratio: 1536 / 640; object-fit: cover; object-position: 50% 32%; margin: 0 0 40px auto; }
+@media (max-width: 900px) {
+  .steps li { display: grid; grid-template-columns: 60px 1fr; column-gap: 16px; align-items: start; }
+  .step-art { grid-row: 1 / 3; width: 60px; margin: 0; }
+  .steps li b, .steps li span { grid-column: 2; }
+  .steps li span { margin-top: 4px; }
+  .why-city { width: 100%; margin-bottom: 8px; }
+}
+
+/* Left-handed desktop: the gate and the compass stand on the left, the words on the right, in every
+   chapter the compass travels through (the hero, the signals, Meet NorthGate). Phones keep the
+   compass in its bottom-right corner, clear of the chapter button. */
+@media (min-width: 901px) {
+  .film, .film-hint { right: auto; left: calc(var(--margin) - 16px); }
+  .hero { grid-template-columns: 5fr minmax(0, 7fr); }
+  .hero-copy { grid-column: 2; grid-row: 1; }
+  .hero-still { grid-column: 1; grid-row: 1; }
+  .signals-scene { grid-template-columns: 5fr minmax(0, 7fr); }
+  .signals-scene > * { grid-column: 2; }
+  .meet-pin { grid-template-columns: 5fr minmax(0, 7fr); }
+  .meet-copy { grid-column: 2; grid-row: 1; }
+  .meet-still { grid-column: 1; grid-row: 1; }
+  /* The gate ends just short of the words and runs off the left edge. */
+  .gate-pic { left: calc(41vw - var(--gh) * 1.0942); will-change: translate; clip-path: inset(0); transition: clip-path 1.3s var(--ease-out), opacity .9s var(--ease-out); }
+  /* On arrival the gate builds up from the ground while the compass flies in. */
+  .intro-play:not(.gate-rise) .gate-pic { clip-path: inset(100% 0 0 0); opacity: 0; }
+}
