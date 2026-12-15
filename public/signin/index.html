@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure sign in · NorthGate</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/app.css?v=3">
+</head>
+<body>
+<div class="signin">
+  <section class="signin-art" aria-label="About NorthGate">
+    <a href="/"><img class="mark" src="/assets/logo-mark.svg" alt="" width="34" height="34">NorthGate</a>
+    <div>
+      <h1>Who should you call before their shares leave?</h1>
+      <p>Sign in to see your own ranked list, the evidence behind each score and the drafts waiting for your approval. You only see the clients assigned to you.</p>
+      <img class="big-mark" src="/assets/logo-mark.svg" alt="" width="220" height="220">
+    </div>
+    <p>Class prototype · Synthetic data · Not financial advice</p>
+  </section>
+
+  <section class="signin-form">
+    <div class="card">
+      <form id="step-1" novalidate>
+        <h2>Secure sign in</h2>
+        <p>Demo directory for the class prototype. In production this is the firm's single sign-on with multi-factor authentication.</p>
+        <div class="err" role="alert" id="err-1"></div>
+        <div class="field">
+          <label for="username">Sign in as</label>
+          <select id="username" required>
+            <optgroup label="Relationship managers">
+              <option value="pablo.spencer">Pablo Spencer · RM018</option>
+              <option value="jun.hussain">Jun Hussain · RM061</option>
+              <option value="nikhil.bailey">Nikhil Bailey · RM017</option>
+              <option value="pooja.lawson">Pooja Lawson · RM051</option>
+            </optgroup>
+            <optgroup label="Other roles">
+              <option value="avery.brooks">Avery Brooks · Licensed advisor</option>
+              <option value="rowan.ellis">Rowan Ellis · Auditor (read-only)</option>
+              <option value="casey.morgan">Casey Morgan · Admin</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="field">
+          <label for="passcode">Demo passcode</label>
+          <input id="passcode" type="password" autocomplete="current-password" required>
+          <small>Set by whoever runs the server (DEMO_PASSCODE in .env).</small>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Continue</button>
+      </form>
+
+      <form id="step-2" hidden novalidate>
+        <h2>Enter your code</h2>
+        <p>Simulated second factor: the six-digit code is printed in the server console, standing in for an authenticator app. It expires in five minutes.</p>
+        <div class="err" role="alert" id="err-2"></div>
+        <div class="field">
+          <label for="code">One-time code</label>
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Verify and sign in</button>
+        <p class="fine"><a href="/signin/">Start again</a></p>
+      </form>
+      <p class="fine">Sessions end after 30 minutes without activity and after 8 hours in all.</p>
+    </div>
+  </section>
+</div>
+<script type="module" src="/js/signin.js?v=1"></script>
+</body>
+</html>

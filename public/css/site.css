@@ -207,7 +207,8 @@ footer { margin-top: var(--gap); padding: 0 var(--margin) 40px; }
   .bar nav { display: none; }
   .bar { justify-content: space-between; }
   .hero { grid-template-columns: 1fr; padding-top: 112px; min-height: 0; }
-  .hero-still { width: min(260px, 70%); grid-row: 1; justify-self: start; }
+  .hero-still { width: min(200px, 48%); grid-row: 2; justify-self: end; margin-top: -8px; }
+  .hero { gap: 16px; padding-top: 104px; }
   .signals-scene, .meet, .guard, .why-head { grid-template-columns: 1fr; }
   .signals-scene { min-height: 0; }
   .signals-intro { position: static; }
