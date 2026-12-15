@@ -1,0 +1,15 @@
+{
+  "name": "northgate",
+  "private": true,
+  "type": "module",
+  "description": "NorthGate equity retention workspace (class prototype, synthetic data).",
+  "scripts": {
+    "start": "node server/server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
+  }
+}

@@ -78,8 +78,13 @@ export async function decide({ client_id, decision, reviewer, note = '', body })
   if (!n8nConfigured()) return { mode: 'demo', status: decision === 'approve' ? 'approved_sent_simulated' : decision };
   const payload = JSON.stringify({ client_id, decision, reviewer, note, ...(body != null ? { body } : {}) });
   const headers = { 'content-type': 'application/json' };
-  if (config.n8n.webhookSecret) headers['X-NorthGate-Signature'] = createHmac('sha256', config.n8n.webhookSecret).update(payload).digest('hex');
-  await call(config.n8n.decisionWebhookUrl, { method: 'POST', headers, body: payload });
+  if (config.n8n.webhookSecret) {
+    // The n8n Webhook node checks this header with a Header Auth credential; the HMAC lets a Code node verify the body too.
+    headers['X-NorthGate-Key'] = config.n8n.webhookSecret;
+    headers['X-NorthGate-Signature'] = createHmac('sha256', config.n8n.webhookSecret).update(payload).digest('hex');
+  }
+  const answer = await call(config.n8n.decisionWebhookUrl, { method: 'POST', headers, body: payload });
+  if (answer && typeof answer === 'object' && answer.status) return { mode: 'live', status: answer.status };
   // Read back the Worklist row so the console shows what n8n actually did (sent, refused, rejected).
   await new Promise((r) => setTimeout(r, 2500));
   const rows = await tableRows(config.n8n.worklistTableId);

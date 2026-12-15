@@ -8,6 +8,7 @@ import { config, ROOT } from './config.mjs';
 import * as store from './store.mjs';
 import * as n8n from './n8n.mjs';
 import { recheck } from './recheck.mjs';
+import * as assistant from './assistant.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const USERS = JSON.parse(readFileSync(path.join(ROOT, 'server/users.json'), 'utf8')).users;
@@ -104,7 +105,7 @@ async function finishSend(user, id, body) {
   if (st.status !== 'approved_pending_send') return;
   try {
     const r = await n8n.decide({ client_id: id, decision: 'approve', reviewer: user.name, body: st.edited_body ?? undefined });
-    st.status = r.status === 'approved_sent' ? 'sent_test_inbox' : r.status === 'approved_sent_simulated' ? 'sent_simulated' : r.status === 'refused_needs_redraft' ? 'refused_by_recheck' : 'n8n_' + r.status;
+    st.status = r.status === 'approved_sent' ? 'sent_test_inbox' : r.status === 'approved_recorded' ? 'recorded_in_n8n' : r.status === 'approved_sent_simulated' ? 'sent_simulated' : r.status === 'refused_needs_redraft' ? 'refused_by_recheck' : 'n8n_' + r.status;
     store.log(user, st.status === 'sent_simulated' ? 'Sent (simulated, delivery disabled)' : 'Decision sent to n8n', { client_id: id, detail: `result: ${r.status}` });
   } catch (e) {
     st.status = 'pending_approval';
@@ -160,7 +161,18 @@ async function api(req, res, url, session) {
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
   }
   if (p === '/api/me' && method === 'GET') {
-    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode } });
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: { engine: assistant.claudeConfigured() ? 'claude' : 'local' } });
+  }
+
+  // ---- assistant: questions only, never actions. Auditors may ask too. ----
+  if (p === '/api/assistant' && method === 'POST') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    if (rateLimited('ask:' + user.username)) return send(res, 429, { error: 'Too many questions in a short time. Try again in a few minutes.' });
+    const body = await readJson(req);
+    const page = typeof body.page_client === 'string' ? body.page_client : null;
+    const r = await assistant.answer(user, { message: body.message, history: body.history, page_client: page });
+    store.log(user, 'Asked the assistant', { detail: `${r.engine}${r.notice ? ' (fallback)' : ''}: ${String(body.message || '').slice(0, 120)}` });
+    return send(res, 200, { ...r, disclosure: store.SESSION_DISCLOSURE });
   }
 
   // Auditors are read-only everywhere.
@@ -261,6 +273,7 @@ async function api(req, res, url, session) {
     if (action === 'escalate') {
       st.status = 'escalated';
       store.log(user, 'Escalated to licensed advisor', { client_id: id, detail: String(body.reason || '').slice(0, 160) });
+      n8n.decide({ client_id: id, decision: 'escalate', reviewer: user.name, note: String(body.reason || '').slice(0, 160) }).catch((e) => store.log(user, 'n8n error', { client_id: id, detail: e.code }));
       return done('Escalated. Outreach is locked for this client.');
     }
     if (action === 'approve') {
@@ -301,7 +314,7 @@ async function api(req, res, url, session) {
   }
   if (p === '/api/admin/integrations' && method === 'GET') {
     if (user.role !== 'admin') return deny(res);
-    return send(res, 200, { n8n: n8n.status(), session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser) });
+    return send(res, 200, { n8n: n8n.status(), claude: { key_set: assistant.claudeConfigured(), model: assistant.MODEL }, openai: { key_set: Boolean(process.env.OPENAI_API_KEY) }, session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser) });
   }
   if (p === '/api/admin/integrations/n8n/test' && method === 'POST') {
     if (user.role !== 'admin') return deny(res);

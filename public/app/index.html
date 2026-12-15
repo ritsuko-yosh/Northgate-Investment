@@ -2,28 +2,49 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#103C2D">
 <title>Workspace · NorthGate</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/app.css?v=3">
+<link rel="stylesheet" href="/css/app.css?v=6">
 </head>
 <body>
 <div class="shell">
   <aside class="side" aria-label="Workspace navigation">
     <a class="brand" href="/"><img src="/assets/logo-mark.svg" alt="" width="28" height="28">NorthGate</a>
     <nav id="nav"></nav>
+    <button class="ask-btn" type="button" data-open-chat hidden><img src="/assets/art/ai-assistant.webp" alt="" width="34" height="34">Ask NorthGate<kbd id="kbd">⌘K</kbd></button>
     <div class="me" id="me"></div>
   </aside>
   <main class="main" id="view" tabindex="-1" aria-live="polite">
     <p class="empty">Loading your workspace…</p>
   </main>
+  <div class="chat-scrim" data-close-chat></div>
+  <section class="chat" id="chat" aria-label="NorthGate assistant" aria-hidden="true">
+    <header>
+      <img src="/assets/art/ai-assistant.webp" alt="" width="52" height="52">
+      <div><h2>Ask NorthGate</h2><p id="chat-engine">Answers only from your own book</p></div>
+      <button class="x" type="button" data-close-chat aria-label="Close assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="log-c" id="chat-log" role="log" aria-live="polite"></div>
+    <div class="chips" id="chat-chips"></div>
+    <div class="composer">
+      <form id="chat-form">
+        <label class="sr" for="chat-input">Question for the assistant</label>
+        <textarea id="chat-input" rows="1" placeholder="Ask about your book…" maxlength="1000"></textarea>
+        <button class="send" type="submit" aria-label="Send question" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+      <div class="meta"><span>It reads; a person approves every message.</span><button type="button" id="chat-clear">Clear chat</button></div>
+    </div>
+  </section>
 </div>
+<nav class="tabs" id="tabs" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
-<script type="module" src="/js/app.js?v=3"></script>
+<script type="module" src="/js/app.js?v=6"></script>
 </body>
 </html>

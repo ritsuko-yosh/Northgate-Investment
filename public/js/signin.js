@@ -1,3 +1,4 @@
+document.documentElement.classList.toggle('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches);
 const $ = (id) => document.getElementById(id);
 let challenge = null;
 
@@ -19,6 +20,7 @@ $('step-1').addEventListener('submit', async (e) => {
     const r = await post('/api/auth/start', { username: $('username').value, passcode: $('passcode').value });
     challenge = r.challenge;
     $('step-1').hidden = true; $('step-2').hidden = false; $('code').focus();
+    $('scene').src = '/assets/art/two-step-verification.webp';
   } catch (err) { $('err-1').textContent = err.message; } finally { btn.disabled = false; }
 });
 
