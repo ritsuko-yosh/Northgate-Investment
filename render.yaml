@@ -1,17 +1,17 @@
-# Render blueprint for NorthGate (class prototype, synthetic data).
-# In Render: New -> Blueprint -> pick this repository. Values marked sync: false are asked for once,
-# in Render's dashboard, and never stored in this public repository.
+# Render Blueprint: deploys the NorthGate server as one web service on the free plan.
+# Render > New > Blueprint > pick this repository. It asks for DEMO_PASSCODE; never commit it.
 services:
   - type: web
     name: northgate
     runtime: node
     plan: free
-    branch: main
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /
     autoDeploy: true
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: HOST
         value: 0.0.0.0
       - key: SECURE_COOKIES
@@ -20,17 +20,3 @@ services:
         value: "true"
       - key: DEMO_PASSCODE
         sync: false
-      # Optional: email sign-in codes and reminders through the n8n "NorthGate notices" workflow.
-      - key: MFA_EMAIL
-        sync: false
-      - key: N8N_NOTIFY_WEBHOOK_URL
-        sync: false
-      # Optional: AI providers. Leave blank to use the local responder only.
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: ASSISTANT_DAILY_BUDGET_USD
-        value: "2"

@@ -20,7 +20,8 @@ const sessions = new Map(); // id -> { user, created, seen }
 const challenges = new Map(); // id -> { username, code, expires, tries }
 const attempts = new Map(); // ip -> [timestamps]
 
-// The visitor's address: the proxy's last-added X-Forwarded-For entry when TRUST_PROXY is on.
+// The visitor's address when TRUST_PROXY is on: the last X-Forwarded-For entry, the one the hosting proxy
+// added. Earlier entries come from the visitor and can be made up, so they are not used.
 const clientIp = (req) => (config.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean).pop()) || req.socket.remoteAddress;
 function rateLimited(ip) {
   const now = Date.now();
