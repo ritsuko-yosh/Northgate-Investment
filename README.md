@@ -76,6 +76,29 @@ type the six-digit code. It is emailed to the demo inbox when the n8n notices wo
 | rowan.ellis | Auditor | Every demo book, read-only |
 | casey.morgan | Admin | Integrations and model comparison, no client data |
 
+## Put it online (Render)
+
+The repository has a `render.yaml` blueprint, so the live site comes from GitHub:
+
+1. Sign in at [render.com](https://render.com) with GitHub and allow access to this repository.
+2. Choose **New → Blueprint**, pick `Northgate-Investment`, and confirm.
+3. When Render asks for values, set `DEMO_PASSCODE`. The others are optional: `MFA_EMAIL` and
+   `N8N_NOTIFY_WEBHOOK_URL` to email codes, and one key per AI provider.
+4. Render builds and gives an address like `https://northgate-xxxx.onrender.com`. Every push to
+   `main` deploys again.
+
+Good to know about the free plan:
+
+- **Sign-in codes** print in Render's **Logs** tab until the n8n notices workflow is connected, so
+  whoever runs the demo has to read them out (or connect Gmail in n8n).
+- **The site sleeps** after about 15 minutes without visits; the next visit takes up to a minute.
+- **Work is not kept.** Logged calls, notes, follow-ups, approvals and the calendar address live in
+  `server/var`, which starts empty after each deploy or restart. A paid plan with a disk keeps them.
+- **The passcode is public-facing.** Anyone with the address and the passcode can sign in. The data is
+  synthetic, sign-in is limited to 20 tries per visitor in 10 minutes, and AI spending stops at
+  `ASSISTANT_DAILY_BUDGET_USD` a day.
+- Google Calendar and Outlook can use the calendar address once the site is on Render.
+
 ## Email codes and reminders (n8n)
 
 The workflow **NorthGate notices** in n8n receives a webhook from the server and sends one of two
@@ -105,6 +128,7 @@ All are read on the server. None reaches the browser, the logs or the model's co
 |---|---|---|
 | `PORT`, `HOST` | 8080, 127.0.0.1 | Where the server listens. |
 | `SECURE_COOKIES` | false | Set true behind HTTPS. |
+| `TRUST_PROXY` | false | Set true behind a hosting proxy (Render), so rate limits use the visitor's address and links use https. |
 | `DEMO_PASSCODE` | (required) | Demo sign-in passcode. |
 | `SESSION_IDLE_MINUTES`, `SESSION_MAX_HOURS` | 30, 8 | Session expiry. |
 | `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_WORKLIST_TABLE_ID`, `N8N_AUDIT_TABLE_ID`, `N8N_DECISION_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET` | see `.env.example` | n8n connection. Blank key = demo mode. |

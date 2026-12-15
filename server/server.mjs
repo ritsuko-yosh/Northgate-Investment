@@ -20,6 +20,8 @@ const sessions = new Map(); // id -> { user, created, seen }
 const challenges = new Map(); // id -> { username, code, expires, tries }
 const attempts = new Map(); // ip -> [timestamps]
 
+// The visitor's address: the proxy's last-added X-Forwarded-For entry when TRUST_PROXY is on.
+const clientIp = (req) => (config.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean).pop()) || req.socket.remoteAddress;
 function rateLimited(ip) {
   const now = Date.now();
   const list = (attempts.get(ip) || []).filter((t) => now - t < 10 * 60e3);
@@ -118,15 +120,16 @@ async function finishSend(user, id, body) {
 }
 
 // ---------------- calendar and reminders ----------------
+const proto = (req) => (config.trustProxy && req.headers['x-forwarded-proto'] === 'https') || config.secureCookies ? 'https' : 'http';
 const hostOf = (req) => String(req.headers.host || 'localhost').replace(/[^\w.:-]/g, '') || 'localhost';
 function calView(link, req) {
-  const url = `http://${hostOf(req)}/api/calendar/feed/${link.token}.ics`;
-  return { url, webcal: url.replace(/^http/, 'webcal'), created: link.created, last_fetch: link.last_fetch };
+  const url = `${proto(req)}://${hostOf(req)}/api/calendar/feed/${link.token}.ics`;
+  return { url, webcal: url.replace(/^https?/, 'webcal'), created: link.created, last_fetch: link.last_fetch };
 }
 // One calendar for a manager: open follow-ups (reminder 9:00 that day) and key dates in the next 120 days
 // (reminder 9:00 the day before). Client IDs only: no names or notes leave NorthGate in a calendar.
 function icsFor(user, req) {
-  const host = hostOf(req);
+  const base = `${proto(req)}://${hostOf(req)}`;
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const day = (d) => d.replace(/-/g, '');
   const next = (d) => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
@@ -139,7 +142,7 @@ function icsFor(user, req) {
     ev.push({ id: r.client_id, uid: `kd-${r.client_id}-${r.next_key_date}`, date: r.next_key_date, title: `NorthGate key date · ${r.client_id}`, alarm: '-PT15H', remind: `Key date tomorrow for ${r.client_id}` });
   }
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NorthGate class prototype//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:NorthGate', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
-  for (const e of ev) lines.push('BEGIN:VEVENT', `UID:${e.uid}@northgate.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.date)}`, `DTEND;VALUE=DATE:${next(e.date)}`, `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc('Open the client in NorthGate. Names are left out of calendars on purpose. Synthetic class data.')}`, `URL:http://${host}/app/#client/${e.id}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.remind)}`, `TRIGGER;RELATED=START:${e.alarm}`, 'END:VALARM', 'END:VEVENT');
+  for (const e of ev) lines.push('BEGIN:VEVENT', `UID:${e.uid}@northgate.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.date)}`, `DTEND;VALUE=DATE:${next(e.date)}`, `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc('Open the client in NorthGate. Names are left out of calendars on purpose. Synthetic class data.')}`, `URL:${base}/app/#client/${e.id}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.remind)}`, `TRIGGER;RELATED=START:${e.alarm}`, 'END:VALARM', 'END:VEVENT');
   lines.push('END:VCALENDAR');
   return lines.join('\r\n') + '\r\n';
 }
@@ -177,7 +180,7 @@ async function api(req, res, url, session) {
 
   // ---- sign-in (no session yet) ----
   if (p === '/api/auth/start' && method === 'POST') {
-    if (rateLimited(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
+    if (rateLimited(clientIp(req))) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
     if (!config.demoPasscode) return send(res, 503, { error: 'Sign-in is not configured. Set DEMO_PASSCODE on the server.' });
     const { username, passcode } = await readJson(req);
     const u = userByName.get(String(username || ''));

@@ -21,6 +21,8 @@ export const config = {
   port: Number(env('PORT', '8080')),
   host: env('HOST', '127.0.0.1'),
   secureCookies: env('SECURE_COOKIES', 'false') === 'true',
+  // Behind a hosting proxy (Render): read the visitor's IP and https from X-Forwarded-* headers.
+  trustProxy: env('TRUST_PROXY', 'false') === 'true',
   // Demo sign-in. In production this is replaced by the firm's managed identity provider (OIDC/SAML with MFA).
   demoPasscode: env('DEMO_PASSCODE'),
   // Sign-in codes and follow-up reminders are emailed through the n8n "NorthGate notices" workflow,
