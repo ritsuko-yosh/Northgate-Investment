@@ -4,7 +4,8 @@ import path from 'node:path';
 import { ROOT } from './config.mjs';
 
 const DATA = JSON.parse(readFileSync(path.join(ROOT, 'server/data/data.json'), 'utf8'));
-const VAR = path.join(ROOT, 'server/var');
+const VAR = process.env.NORTHGATE_VAR ? path.resolve(process.env.NORTHGATE_VAR) : path.join(ROOT, 'server/var');
+export const VAR_DIR = VAR;
 mkdirSync(VAR, { recursive: true });
 const STATE_FILE = path.join(VAR, 'state.json');
 const AUDIT_FILE = path.join(VAR, 'audit.jsonl');
@@ -76,6 +77,23 @@ export function outreachStatusOf(id) {
   return s;
 }
 
+// ---------- generated demo profile ----------
+// The synthetic data set has no plan-join or employment-end dates. These are generated from the client ID so they are
+// stable between runs, and every screen labels them as generated. They are never used for ranking.
+function seeded(id, salt) {
+  let h = 2166136261;
+  for (const ch of id + salt) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296;
+}
+const iso = (t) => new Date(t).toISOString().slice(0, 10);
+export function demoProfile(id, employment) {
+  const joined = Date.UTC(2011, 0, 1) + Math.floor(seeded(id, 'join') * 12 * 365) * 86400000;
+  // Clients verified as still employed get no end date.
+  const end = employment === 'active' ? null : Date.UTC(2025, 0, 6) + Math.floor(seeded(id, 'end') * 690) * 86400000;
+  const awards = ['RSU', 'ESPP', 'RSU + ESPP', 'SAR', 'RSU + SAR', 'Phantom stock'][Math.floor(seeded(id, 'award') * 6)];
+  return { joined: iso(joined), contract_end: end ? iso(Math.max(end, joined + 400 * 86400000)) : null, awards, generated: true };
+}
+
 function bookRow(b, rm) {
   const [client_id, name, queue, queue_reason, score, value, next_key_date, on_today_list] = b;
   const full = clientById.get(client_id);
@@ -91,6 +109,8 @@ function bookRow(b, rm) {
     days_to_next_key_date: full?.days_to_next_key_date ?? daysTo(next_key_date),
     next_key_date_type: full?.next_key_date_type ?? null,
     rule_conflict: Boolean(full?.needs_confirmation) && !state.drafts[client_id]?.reviewed_conflict,
+    segment: full?.client_segment || null,
+    profile: demoProfile(client_id, employmentOf(queue, queue_reason)),
   };
 }
 function daysTo(d) {
@@ -149,4 +169,10 @@ export function rawClient(id) {
 }
 export function rmName(id) {
   return rmById.get(id)?.rm_name || null;
+}
+
+// Every client ID and name in the data, with its book. Used only by the assistant's output check,
+// to remove anything from another manager's book that a model might print.
+export function directory() {
+  return DATA.rms.flatMap((r) => r.book.map((b) => ({ id: b[0], name: b[1], rm_id: r.rm_id })));
 }

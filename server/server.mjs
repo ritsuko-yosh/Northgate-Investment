@@ -9,6 +9,7 @@ import * as store from './store.mjs';
 import * as n8n from './n8n.mjs';
 import { recheck } from './recheck.mjs';
 import * as assistant from './assistant.mjs';
+import * as providers from './providers.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const USERS = JSON.parse(readFileSync(path.join(ROOT, 'server/users.json'), 'utf8')).users;
@@ -157,22 +158,45 @@ async function api(req, res, url, session) {
 
   if (p === '/api/auth/signout' && method === 'POST') {
     sessions.delete(session.id);
+    assistant.clearConversation(session.id);
     store.log(user, 'Signed out');
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
   }
   if (p === '/api/me' && method === 'GET') {
-    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: { engine: assistant.claudeConfigured() ? 'claude' : 'local' } });
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo() });
   }
 
   // ---- assistant: questions only, never actions. Auditors may ask too. ----
+  if (p.startsWith('/api/assistant') && !['manager', 'auditor'].includes(user.role)) return deny(res);
   if (p === '/api/assistant' && method === 'POST') {
-    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
     if (rateLimited('ask:' + user.username)) return send(res, 429, { error: 'Too many questions in a short time. Try again in a few minutes.' });
     const body = await readJson(req);
     const page = typeof body.page_client === 'string' ? body.page_client : null;
-    const r = await assistant.answer(user, { message: body.message, history: body.history, page_client: page });
-    store.log(user, 'Asked the assistant', { detail: `${r.engine}${r.notice ? ' (fallback)' : ''}: ${String(body.message || '').slice(0, 120)}` });
+    const engine = typeof body.engine === 'string' ? body.engine : 'auto';
+    const style = body.style === 'detailed' ? 'detailed' : 'brief';
+    const r = await assistant.answer(user, { message: body.message, page_client: page, engine, style, sessionKey: session.id });
+    // The audit log keeps the cleaned question (sensitive numbers already masked), never the answer.
+    store.log(user, 'Asked the assistant', { detail: `${r.engine}${r.model ? ' ' + r.model : ''} · ${r.language_name}: ${assistant.cleanInput(body.message).text.slice(0, 100)}` });
     return send(res, 200, { ...r, disclosure: store.SESSION_DISCLOSURE });
+  }
+  if (p === '/api/assistant/feedback' && method === 'POST') {
+    const body = await readJson(req);
+    const ok = assistant.feedback(user, String(body.id || ''), Boolean(body.helpful));
+    return ok ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Answer not found.' });
+  }
+  if (p === '/api/assistant/clear' && method === 'POST') {
+    assistant.clearConversation(session.id);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/assistant/translate' && method === 'POST') {
+    if (rateLimited('ask:' + user.username)) return send(res, 429, { error: 'Too many requests in a short time.' });
+    const body = await readJson(req);
+    const id = String(body.client_id || ''), mid = String(body.message_id || '');
+    if (!/^C\d{6}$/.test(id) || !/^M\d{8}$/.test(mid) || !store.canSeeClient(user, id)) return send(res, 404, { error: 'Not found' });
+    const r = await assistant.translateMessage(user, id, mid, typeof body.engine === 'string' ? body.engine : 'auto');
+    if (!r) return send(res, 404, { error: 'Not found' });
+    store.log(user, 'Translated a client message', { client_id: id, detail: `${r.engine} · ${r.language_name} · ${mid}` });
+    return send(res, 200, r);
   }
 
   // Auditors are read-only everywhere.
@@ -314,7 +338,22 @@ async function api(req, res, url, session) {
   }
   if (p === '/api/admin/integrations' && method === 'GET') {
     if (user.role !== 'admin') return deny(res);
-    return send(res, 200, { n8n: n8n.status(), claude: { key_set: assistant.claudeConfigured(), model: assistant.MODEL }, openai: { key_set: Boolean(process.env.OPENAI_API_KEY) }, session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser) });
+    const demoManager = USERS.find((u) => u.role === 'manager');
+    const typical = assistant.typicalTokens(demoManager);
+    const estimates = Object.entries(providers.PRICES).map(([model, pr]) => ({ model, ...pr, per_message_usd: providers.costUsd(model, typical), per_1000_messages_usd: providers.costUsd(model, typical) * 1000 }));
+    return send(res, 200, {
+      n8n: n8n.status(),
+      assistant: { ...assistant.engineInfo(), budget: assistant.budget(), spent_today_usd: assistant.spentToday(), usage: assistant.summary(), typical_tokens: typical, prices_as_of: providers.PRICES_AS_OF, estimates },
+      session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser),
+    });
+  }
+  if (p === '/api/admin/assistant/compare' && method === 'POST') {
+    if (user.role !== 'admin') return deny(res);
+    if (rateLimited('compare:' + user.username)) return send(res, 429, { error: 'Too many comparison runs. Try again later.' });
+    const demoManager = USERS.find((u) => u.role === 'manager');
+    const r = await assistant.compare(demoManager);
+    store.log(user, 'Ran the assistant comparison', { detail: r.engines.map((e) => `${e.engine}: ${e.cases.filter((c) => c.pass).length}/${e.cases.length}`).join(', ') });
+    return send(res, 200, r);
   }
   if (p === '/api/admin/integrations/n8n/test' && method === 'POST') {
     if (user.role !== 'admin') return deny(res);

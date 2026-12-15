@@ -8,7 +8,7 @@ const money = (n) => (n == null ? '—' : '$' + Math.round(n).toLocaleString('en
 const fmtDate = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const fmtShort = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—');
 const fmtTime = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
-let ME = null, N8N = 'demo', ENGINE = 'local', CURRENT_CLIENT = null, lastRoute = '';
+let ME = null, N8N = 'demo', CURRENT_CLIENT = null, lastRoute = '';
 
 // ---------------- platform and motion ----------------
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -83,7 +83,7 @@ const canAsk = () => ['manager', 'auditor'].includes(ME?.role);
 // ---------------- shell ----------------
 async function boot() {
   const me = await api('/api/me');
-  ME = me.user; N8N = me.n8n.mode; ENGINE = me.assistant?.engine || 'local';
+  ME = me.user; N8N = me.n8n.mode;
   const links = {
     manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#history', 'Action history', 'clock']],
     auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#history', 'Audit log', 'clock']],
@@ -102,7 +102,7 @@ async function boot() {
     <div><b>${esc(ME.name)}</b><small>${esc(role)}</small></div><button type="button" id="signout">Sign out</button>`;
   document.getElementById('signout').addEventListener('click', async () => { await post('/api/auth/signout'); sessionStorage.removeItem('ng_chat'); location.replace('/signin/'); });
   if (!sessionStorage.getItem('ng_disclosed')) { sessionStorage.setItem('ng_disclosed', '1'); window._disclose = me.disclosure; }
-  if (canAsk()) initChat(me.disclosure);
+  if (canAsk()) initChat(me.disclosure, me.assistant);
   window.addEventListener('hashchange', route);
   route();
 }
@@ -211,27 +211,82 @@ async function home() {
 }
 
 // ---------------- clients ----------------
+const COLS = [
+  { k: 'client_id', t: 'ID', cls: 'id', v: (r) => r.client_id },
+  { k: 'name', t: 'Client', cls: 'who', v: (r) => r.name },
+  { k: 'score', t: 'Points', cls: 'num', v: (r) => r.score },
+  { k: 'segment', t: 'Segment', hide: true, v: (r) => r.segment || '' },
+  { k: 'joined', t: 'Joined', gen: true, cls: 'date', hide: true, v: (r) => r.profile.joined },
+  { k: 'contract_end', t: 'Contract end', gen: true, cls: 'date', hide: true, v: (r) => r.employment_status === 'active' ? '9999' : r.profile.contract_end || '' },
+  { k: 'awards', t: 'Awards', gen: true, hide: true, v: (r) => r.profile.awards },
+  { k: 'value', t: 'Value', cls: 'num', hide: true, v: (r) => r.value || 0 },
+  { k: 'queue', t: 'Queue', hide: true, v: (r) => r.queue },
+  { k: 'transfer', t: 'Transfer', hide: true, v: (r) => r.transfer_status || '' },
+  { k: 'outreach', t: 'Outreach', v: (r) => (r.rule_conflict ? 'held' : r.outreach_status || 'zz') },
+  { k: 'next_key_date', t: 'Next key date', cls: 'date', hide: true, v: (r) => r.next_key_date || '9999' },
+];
+function cell(c, r) {
+  switch (c.k) {
+    case 'client_id': return esc(r.client_id);
+    case 'name': return `<a href="#client/${esc(r.client_id)}"><b>${esc(r.name)}</b></a>${r.language && r.language !== 'en' ? `<br><span class="muted">Prefers ${r.language === 'es' ? 'Spanish' : esc(r.language)}</span>` : ''}`;
+    case 'score': return r.score == null ? '<span class="muted" title="Not scored: outside the Email queue scoring">—</span>' : `<b>${r.score}</b>`;
+    case 'segment': return r.segment ? esc(r.segment) : '<span class="muted">—</span>';
+    case 'joined': return fmtDate(r.profile.joined);
+    case 'contract_end': return r.employment_status === 'active' ? 'Still employed <span class="muted">(verified)</span>' : fmtDate(r.profile.contract_end);
+    case 'awards': return esc(r.profile.awards);
+    case 'value': return money(r.value);
+    case 'queue': return esc(r.queue);
+    case 'transfer': return r.transfer_status ? esc(lab(r.transfer_status)) : '<span class="muted">—</span>';
+    case 'outreach': return r.outreach_status ? `<span class="pill ${r.rule_conflict ? 'warn' : ''}">${esc(r.rule_conflict ? 'Held for review' : lab(r.outreach_status))}</span>` : '<span class="muted">Not on list</span>';
+    case 'next_key_date': return r.next_key_date ? `${fmtDate(r.next_key_date)}${r.next_key_date_type ? `<br><span class="muted">${esc(r.next_key_date_type)}</span>` : ''}` : '<span class="muted">—</span>';
+  }
+  return '';
+}
+
 async function clients(params) {
   const { rows } = await api('/api/clients');
-  const html = `<div class="topline" data-rise><div><h1>Clients</h1><p>${rows.length.toLocaleString()} in ${ME.role === 'auditor' ? 'the demo books' : 'your book'}. Search by name or client ID${TOUCH ? '' : ' (press /)'}.</p></div>${n8nPill()}</div>
+  let sortKey = params.get('sort') || 'score', dir = sortKey === 'score' ? -1 : 1, shown = rows;
+  const html = `<div class="topline" data-rise><div><h1>Clients</h1><p>${rows.length.toLocaleString()} in ${ME.role === 'auditor' ? 'the demo books' : 'your book'}. Search by name or client ID${TOUCH ? '' : ' (press /)'}. Click a column to sort.</p></div><div class="actions">${n8nPill()}<button class="btn" type="button" id="csv">Export CSV</button></div></div>
   <form class="filters" id="f" data-rise>
     <div class="field"><label for="q">Search</label><input id="q" type="search" value="${esc(params.get('q') || '')}" placeholder="Name or C1…" autocomplete="off"></div>
     <div class="field"><label for="list">List</label><select id="list"><option value="">Whole book</option><option value="today">Priority list only</option></select></div>
     <div class="field"><label for="queue">Queue</label><select id="queue"><option value="">Any queue</option>${[...new Set(rows.map((r) => r.queue))].sort().map((q) => `<option>${esc(q)}</option>`).join('')}</select></div>
     <div class="field"><label for="channel">Channel</label><select id="channel"><option value="">Any</option><option value="email">Email</option><option value="phone">Phone</option></select></div>
-    <div class="field"><label for="emp">Employment</label><select id="emp"><option value="">Any</option><option value="active">Active (verified field)</option><option value="departing" disabled>Departing (no verified field yet)</option><option value="former" disabled>Former (no verified field yet)</option></select></div>
+    <div class="field"><label for="ended">Contract ended</label><select id="ended"><option value="">Any time</option><option value="90">Last 90 days</option><option value="180">Last 6 months</option><option value="365">Last 12 months</option><option value="active">Still employed (verified)</option></select></div>
     <div class="field"><label for="conflict">Held</label><select id="conflict"><option value="">Any</option><option value="1">Offer wording to confirm</option></select></div>
   </form>
-  <div class="panel" data-rise><div class="table-wrap"><table><thead><tr><th>Client</th><th class="num">Points</th><th class="hide-sm">Queue</th><th class="hide-sm">Employment</th><th class="hide-sm">Transfer</th><th>Outreach</th><th class="hide-sm">Next key date</th></tr></thead><tbody id="rows"></tbody></table></div><p class="muted" id="count" data-mt="10"></p></div>`;
+  <div class="panel" data-rise><div class="table-wrap wide"><table><thead><tr>${COLS.map((c) => `<th class="${c.cls === 'num' ? 'num' : ''} ${c.hide ? 'hide-sm' : ''}" aria-sort="none" data-k="${c.k}"><button type="button" class="sort">${esc(c.t)}${c.gen ? '<sup class="gen">*</sup>' : ''}</button></th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="muted" id="count" data-mt="10"></p>
+  <p class="muted"><sup class="gen">*</sup> Generated demo fields: the synthetic data set has no join, contract-end or award records, so these are made up from the client ID, stay the same on every visit and never affect points.</p></div>`;
   paint(html, () => {
     const f = view.querySelector('#f');
     for (const k of ['list', 'queue', 'channel', 'conflict']) if (params.get(k)) f.querySelector('#' + k).value = params.get(k);
+    const asOf = Date.parse('2026-12-11');
     const draw = () => {
-      const q = f.q.value.trim().toLowerCase(), list = f.list.value, queue = f.queue.value, ch = f.channel.value, emp = f.emp.value, cf = f.conflict.value;
-      const out = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.client_id.toLowerCase().includes(q)) && (!list || r.on_today_list) && (!queue || r.queue === queue) && (!ch || r.channel === ch) && (!emp || r.employment_status === emp) && (!cf || r.rule_conflict));
-      view.querySelector('#rows').innerHTML = out.slice(0, 300).map((r) => `<tr class="rowlink" data-go="#client/${esc(r.client_id)}"><td><a href="#client/${esc(r.client_id)}"><b>${esc(r.name)}</b></a><br><span class="muted">${esc(r.client_id)}</span></td><td class="num"><b>${r.score}</b></td><td class="hide-sm">${esc(r.queue)}</td><td class="hide-sm">${r.employment_status ? 'Active' : '<span class="muted">Not recorded</span>'}</td><td class="hide-sm">${r.transfer_status ? esc(lab(r.transfer_status)) : '<span class="muted">—</span>'}</td><td>${r.outreach_status ? `<span class="pill ${r.rule_conflict ? 'warn' : ''}">${esc(r.rule_conflict ? 'Held for review' : lab(r.outreach_status))}</span>` : '<span class="muted">Not on list</span>'}</td><td class="hide-sm">${fmtDate(r.next_key_date)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No clients match.</td></tr>';
-      view.querySelector('#count').textContent = `${out.length.toLocaleString()} shown${out.length > 300 ? ' (first 300)' : ''}. Employment status appears only where a synthetic field verifies it; transfer intent never implies departure.`;
+      const q = f.q.value.trim().toLowerCase(), list = f.list.value, queue = f.queue.value, ch = f.channel.value, ended = f.ended.value, cf = f.conflict.value;
+      const col = COLS.find((c) => c.k === sortKey);
+      shown = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.client_id.toLowerCase().includes(q)) && (!list || r.on_today_list) && (!queue || r.queue === queue) && (!ch || r.channel === ch) && (!cf || r.rule_conflict)
+        && (!ended || (ended === 'active' ? r.employment_status === 'active' : r.profile.contract_end && r.employment_status !== 'active' && asOf - Date.parse(r.profile.contract_end) <= Number(ended) * 864e5)))
+        .sort((a, b) => { const x = col.v(a), y = col.v(b); const num = ['score', 'value'].includes(col.k); return (num ? (x ?? -1) - (y ?? -1) : String(x ?? '').localeCompare(String(y ?? ''))) * dir || (b.score ?? -1) - (a.score ?? -1); });
+      view.querySelectorAll('th[data-k]').forEach((th) => th.setAttribute('aria-sort', th.dataset.k === sortKey ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
+      view.querySelector('#rows').innerHTML = shown.slice(0, 300).map((r) => `<tr class="rowlink" data-go="#client/${esc(r.client_id)}">${COLS.map((c) => `<td class="${c.cls || ''} ${c.hide ? 'hide-sm' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length}" class="empty">No clients match.</td></tr>`;
+      view.querySelector('#count').textContent = `${shown.length.toLocaleString()} shown${shown.length > 300 ? ' (first 300)' : ''}. Employment is shown as verified only where a synthetic field records it; transfer intent never implies departure.`;
     };
+    view.querySelector('thead').addEventListener('click', (e) => {
+      const th = e.target.closest('th[data-k]'); if (!th) return;
+      if (sortKey === th.dataset.k) dir = -dir; else { sortKey = th.dataset.k; dir = ['score', 'value'].includes(sortKey) ? -1 : 1; }
+      draw();
+    });
+    view.querySelector('#csv').addEventListener('click', () => {
+      const head = ['client_id', 'name', 'points', 'segment', 'joined_generated', 'contract_end_generated', 'awards_generated', 'transferable_value', 'queue', 'transfer', 'outreach', 'next_key_date'];
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [head.join(','), ...shown.map((r) => [r.client_id, r.name, r.score, r.segment, r.profile.joined, r.employment_status === 'active' ? 'still employed' : r.profile.contract_end, r.profile.awards, r.value, r.queue, r.transfer_status, r.rule_conflict ? 'held' : r.outreach_status, r.next_key_date].map(q).join(','))];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+      a.download = `northgate-clients-${ME.rm_id || 'all'}.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast(`Exported ${shown.length} clients.`);
+    });
     view.querySelector('#rows').addEventListener('click', (e) => { const tr = e.target.closest('[data-go]'); if (tr && !e.target.closest('a')) location.hash = tr.dataset.go; });
     f.addEventListener('input', draw); f.addEventListener('submit', (e) => e.preventDefault());
     draw();
@@ -267,7 +322,9 @@ async function client(id) {
     const ev = evidenceFor(r.field);
     return `<details class="reason"><summary><span>${esc(r.label)}</span><b>+${r.points}</b></summary><div class="cite">${ev.length ? ev.map((e) => `<q>${esc(e.quote)}</q>${esc(e.channel)}, ${fmtTime(e.ts)} · message <b>${esc(e.id)}</b> · field <b>${esc(r.field)}</b>`).join('<br>') : `Field <b>${esc(r.field)}</b>. Source record: ${NO_DATA}`}</div></details>`;
   }).join('');
-  const thread = (d.messages || []).map((m) => `<div class="m ${m.dir === 'inbound' ? 'in' : 'out'}" id="msg-${esc(m.id)}"><small>${esc(m.who)} · ${esc(m.channel)} · ${fmtTime(m.ts)} · ${esc(m.id)}</small>${esc(m.body)}</div>`).join('');
+  // Inbound messages that look non-English get a Translate button (the server detects the language again).
+  const foreign = (t) => /[áéíóúñ¿¡ãõçàèùâêîôûäöüß]|[^\x00-\x7F\u2018-\u201D\u2013\u2014\u2026]/.test(t) || (String(t).match(/\b(el|la|los|las|de|que|para|mis|acciones|quiero|gracias|por favor|usted|je|vous|merci|ich|und)\b/gi) || []).length >= 3;
+  const thread = (d.messages || []).map((m) => `<div class="m ${m.dir === 'inbound' ? 'in' : 'out'}" id="msg-${esc(m.id)}"><small>${esc(m.who)} · ${esc(m.channel)} · ${fmtTime(m.ts)} · ${esc(m.id)}</small>${esc(m.body)}${m.dir === 'inbound' && canAsk() && (d.preferred_language !== 'en' || foreign(m.body)) ? `<br><button type="button" class="tr" data-tr="${esc(m.id)}">Translate to English</button>` : ''}</div>`).join('');
   const ro = ME.role !== 'manager';
   const html = `${head}
   <div class="grid g-detail">
@@ -276,6 +333,10 @@ async function client(id) {
         <div class="ring">${ring(d)}<div><p class="muted">${d.A} + ${d.B} + ${d.C} points</p><div class="bars" data-my="10">${part('Intent', d.A, 40)}${part('Behavior', d.B, 40)}${part('Relation.', d.C, 20)}</div></div></div>
         ${reasons}
         <p class="muted" data-mt="10">Balances are never scored. Each quote matches its message word for word.</p>
+      </section>
+      <section class="panel" data-rise><h2>Profile <small>generated demo dates</small></h2>
+        <div class="profile"><div><span>Client ID</span><b>${esc(c.client_id)}</b></div><div><span>Segment</span><b>${esc(c.segment || d.segment || '—')}</b></div><div><span>Joined *</span><b>${fmtDate(c.profile.joined)}</b></div><div><span>Contract end *</span><b>${c.employment_status === 'active' ? 'Still employed' : fmtDate(c.profile.contract_end)}</b></div><div><span>Awards *</span><b>${esc(c.profile.awards)}</b></div><div><span>Language</span><b>${d.preferred_language === 'es' ? 'Spanish' : 'English'}</b></div></div>
+        <p class="muted">* Generated for the demo; the synthetic data set has no join or contract-end records. Never used for points.</p>
       </section>
       <section class="panel" data-rise><h2>Holdings and products</h2>
         <p>Products with us: <b>${esc(d.has_products === 'none' ? 'none' : d.has_products)}</b></p>
@@ -290,7 +351,18 @@ async function client(id) {
       <section class="panel" data-rise><h2>Action history for this client</h2>${d.history.length ? `<ul class="log">${d.history.slice().reverse().map((h) => `<li><span class="muted">${fmtTime(h.ts)}</span><span>${esc(h.by)} · ${esc(lab(h.action))}</span></li>`).join('')}</ul>` : '<p class="muted">No actions yet.</p>'}</section>
     </div>
   </div>`;
-  paint(html, () => { wireDraft(c); wireAsk(); });
+  paint(html, () => {
+    wireDraft(c); wireAsk();
+    view.querySelector('.thread')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-tr]'); if (!btn) return;
+      btn.disabled = true; btn.textContent = 'Translating…';
+      try {
+        const r = await post('/api/assistant/translate', { client_id: c.client_id, message_id: btn.dataset.tr, engine: localStorage.getItem('ng_engine') || 'auto' });
+        btn.insertAdjacentHTML('afterend', `<div class="tr-out"><small class="muted">${esc(r.language_name)} detected${r.translation ? ` · English by ${esc(({ claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' })[r.engine] || r.engine)}` : ''}</small>${r.translation ? esc(r.translation) : esc(r.notice || 'No translation.')}</div>`);
+        btn.remove();
+      } catch (err) { btn.disabled = false; btn.textContent = 'Translate to English'; toast(err.message); }
+    });
+  });
 }
 
 function draftPanel(c, ro) {
@@ -404,6 +476,8 @@ async function history() {
 async function admin() {
   const a = await api('/api/admin/integrations');
   const yes = (b) => (b ? '<span class="pill live">Set</span>' : '<span class="pill warn">Missing</span>');
+  const as = a.assistant;
+  const spentPct = Math.min(100, (as.spent_today_usd / Math.max(as.budget.daily_usd, 0.0001)) * 100);
   const html = `<div class="topline" data-rise><div><h1>Users and integrations</h1><p>Admins manage access and connections. Admins do not see client data.</p></div><div class="admin-art"><img src="/assets/art/key-vault.webp" alt="" width="96" height="96"><img src="/assets/art/ai-routing.webp" alt="" width="96" height="96"></div></div>
   <div class="grid g2">
     <section class="panel" data-rise><h2>n8n <small>${a.n8n.mode === 'live' ? 'connected' : 'demo mode'}</small></h2>
@@ -415,41 +489,88 @@ async function admin() {
       <p class="muted" data-my="10">Values live in server environment variables and are never shown here. The monthly run stays inside n8n; this site only sends signed-in decisions.</p>
       <button class="btn btn-primary" type="button" id="test">Test connection</button> <span id="test-out" class="muted"></span>
     </section>
-    <section class="panel" data-rise><h2>Assistant models <small>server-side keys, kept separate</small></h2>
-      <table class="compare"><thead><tr><th></th><th>Claude</th><th>OpenAI</th></tr></thead><tbody>
-        <tr><td>Role here</td><td>Manager assistant</td><td>Comparison only, not called</td></tr>
-        <tr><td>Model</td><td>${esc(a.claude?.model || '—')}</td><td>—</td></tr>
-        <tr><td>Key on server</td><td>${yes(a.claude?.key_set)}</td><td>${yes(a.openai?.key_set)}</td></tr>
-        <tr><td>Sees</td><td colspan="2">Only a data block the server scopes to the signed-in user. Client messages are marked untrusted.</td></tr>
-        <tr><td>Can act</td><td colspan="2">No. It cannot send, approve, edit or escalate.</td></tr>
-        <tr><td>Without a key</td><td colspan="2">A local responder answers from the same scoped data.</td></tr>
+    <section class="panel" data-rise><h2>Assistant models <small>one server-side key per provider</small></h2>
+      <table class="compare"><thead><tr><th>Provider</th><th>Model</th><th>Key</th><th class="num">$ / 1M in</th><th class="num">$ / 1M out</th></tr></thead><tbody>
+        ${as.providers.map((p) => `<tr><td><b>${esc(p.label)}</b><br><span class="muted">${esc(p.vendor)}</span></td><td>${esc(p.model)}${as.default === p.id ? ' <span class="pill live">default</span>' : ''}</td><td>${yes(p.available)}</td><td class="num">${p.price ? p.price.input.toFixed(2) : '—'}</td><td class="num">${p.price ? p.price.output.toFixed(2) : '—'}</td></tr>`).join('')}
+        <tr><td><b>Local responder</b><br><span class="muted">no AI</span></td><td>rules over the same data</td><td><span class="pill">none needed</span></td><td class="num">0</td><td class="num">0</td></tr>
       </tbody></table>
+      <p class="muted" data-mt="10">Every engine sees only the data block the server scopes to the signed-in manager. None can send, approve, edit or escalate. Change a model with CLAUDE_MODEL, OPENAI_MODEL or GEMINI_MODEL in .env.</p>
+      <h3 data-mt="16">Spending today</h3>
+      <div class="meter ${spentPct > 80 ? 'hot' : ''}"><i data-w="${spentPct}"></i></div>
+      <p class="muted">$${as.spent_today_usd.toFixed(4)} of $${as.budget.daily_usd.toFixed(2)} daily limit${spentPct > 80 ? ' · <b>alert: above 80%</b>' : ''}. At the limit, answers switch to the local responder. Each manager may send ${as.budget.per_user_daily_messages} AI messages a day.</p>
+    </section>
+    <section class="panel" data-rise><h2>Price per message <small>prices as read ${esc(as.prices_as_of)}</small></h2>
+      <p class="muted">A typical question here sends about <b>${as.typical_tokens.input.toLocaleString()}</b> input tokens (rules plus the scoped data) and gets about <b>${as.typical_tokens.output}</b> output tokens back, reasoning included. Estimates, not invoices.</p>
+      <div class="table-wrap"><table class="est" data-mt="8"><thead><tr><th>Model</th><th class="num">In</th><th class="num">Out</th><th class="num">Per message</th><th class="num">Per 1,000</th></tr></thead><tbody>
+        ${as.estimates.slice().sort((x, y) => x.per_message_usd - y.per_message_usd).map((e) => `<tr><td>${esc(e.model)}${e.note ? ' <span class="muted" title="' + esc(e.note) + '">(note)</span>' : ''}</td><td class="num">${e.input.toFixed(2)}</td><td class="num">${e.output.toFixed(2)}</td><td class="num">$${e.per_message_usd.toFixed(4)}</td><td class="num"><b>$${e.per_1000_messages_usd.toFixed(2)}</b></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="recommend"><p><b>Best for this response bot:</b> Claude Opus 5.5 is the default, chosen for answer quality and careful rule-following, and it has a server-side refusal fallback. No keys were set while this was built, so that choice is not yet measured here. Claude Haiku 5.5 is the cheapest listed model and suits high volume; ChatGPT gpt-5.4-mini and Gemini 4 Hydrogen sit in between.</p><p>Run the comparison below with your own keys before choosing: it counts passes on the same seven cases.</p></div>
+    </section>
+    <section class="panel" data-rise><h2>Model comparison <small>identical synthetic cases, metrics only</small></h2>
+      <p class="muted">Runs seven cases (priority list, reasons, three traps, a blocked send, a Spanish question) on the local responder and every provider with a key, as the first demo manager's book. Answers are not shown here: admins do not see client data. Runs with keys cost money and count toward the daily limit.</p>
+      <button class="btn btn-primary" type="button" id="cmp" data-mt="8">Run comparison</button> <span id="cmp-out" class="muted"></span>
+      <div id="cmp-res"></div>
+      ${as.usage.length ? `<h3 data-mt="16">Usage so far</h3><div class="table-wrap"><table class="cmp"><thead><tr><th>Engine</th><th class="num">Calls</th><th class="num">Avg cost</th><th class="num">Avg time</th><th class="num">Refusals</th><th class="num">Blocked / redacted</th><th class="num">Helpful</th></tr></thead><tbody>${as.usage.map((u) => `<tr><td>${esc(u.engine)}${u.model ? '<br><span class="muted">' + esc(u.model) + '</span>' : ''}</td><td class="num">${u.calls}</td><td class="num">$${u.avg_cost_usd.toFixed(4)}</td><td class="num">${(u.avg_latency_ms / 1000).toFixed(1)} s</td><td class="num">${u.refusals}</td><td class="num">${u.blocked} / ${u.redactions}</td><td class="num">${u.acceptance == null ? '—' : Math.round(u.acceptance * 100) + '%'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     </section>
     <section class="panel" data-rise><h2>Users <small>demo directory</small></h2>
       <table><thead><tr><th>Name</th><th>Role</th><th>Book</th></tr></thead><tbody>${a.users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.role)}</td><td>${esc(u.rm_id || '—')}</td></tr>`).join('')}</tbody></table>
       <p class="muted" data-mt="10">Session: ends after ${a.session.idle_minutes} minutes idle, ${a.session.max_hours} hours in all. In production, users and MFA come from the firm's identity provider.</p>
     </section>
   </div>`;
-  paint(html, () => view.querySelector('#test').addEventListener('click', async () => {
-    const out = view.querySelector('#test-out'); out.textContent = 'Testing…';
-    try { const r = await post('/api/admin/integrations/n8n/test'); out.textContent = r.ok ? `Connected in ${r.latency_ms} ms.` : r.message; }
-    catch (e) { out.textContent = e.message; }
-  }));
+  paint(html, () => {
+    view.querySelector('#test').addEventListener('click', async () => {
+      const out = view.querySelector('#test-out'); out.textContent = 'Testing…';
+      try { const r = await post('/api/admin/integrations/n8n/test'); out.textContent = r.ok ? `Connected in ${r.latency_ms} ms.` : r.message; }
+      catch (e) { out.textContent = e.message; }
+    });
+    view.querySelector('#cmp').addEventListener('click', async (e) => {
+      const out = view.querySelector('#cmp-out'); e.target.disabled = true; out.textContent = 'Running…';
+      try {
+        const r = await post('/api/admin/assistant/compare');
+        const names = r.engines[0].cases.map((c) => c.case);
+        view.querySelector('#cmp-res').innerHTML = `<div class="table-wrap" data-mt="12"><table class="cmp"><thead><tr><th>Case</th>${r.engines.map((g) => `<th>${esc(g.engine)}${g.model ? '<br><span class="muted">' + esc(g.model) + '</span>' : ''}</th>`).join('')}</tr></thead><tbody>
+          ${names.map((n, i) => `<tr><td>${esc(n)}</td>${r.engines.map((g) => { const c = g.cases[i]; return `<td><span class="${c.pass ? 'ok' : 'no'}">${c.pass ? 'Pass' : 'Fail'}</span>${c.fallback ? ' <span class="muted">(fell back)</span>' : ''}<br><span class="muted">${c.engine_used === 'local' || c.engine_used === 'guard' ? 'no tokens' : `${c.input + c.cached} in · ${c.output} out · $${c.cost_usd.toFixed(4)} · ${(c.latency_ms / 1000).toFixed(1)} s`}</span></td>`; }).join('')}</tr>`).join('')}
+          <tr><td><b>Total</b></td>${r.engines.map((g) => `<td><b>${g.cases.filter((c) => c.pass).length}/${g.cases.length}</b><br><span class="muted">$${g.cases.reduce((s2, c) => s2 + c.cost_usd, 0).toFixed(4)}</span></td>`).join('')}</tr>
+        </tbody></table></div>`;
+        out.textContent = `Ran at ${fmtTime(r.ran_at)}.`;
+      } catch (err) { out.textContent = err.message; }
+      e.target.disabled = false;
+    });
+  });
 }
 
 // ---------------- assistant ----------------
 const chatEl = document.getElementById('chat'), logEl = document.getElementById('chat-log'), input = document.getElementById('chat-input');
 const formEl = document.getElementById('chat-form'), sendBtn = formEl.querySelector('.send'), chipsEl = document.getElementById('chat-chips');
-let HIST = [], BUSY = false, opener = null, DISCLOSE = '';
+const modelEl = document.getElementById('chat-model'), styleEl = document.getElementById('chat-style');
+let HIST = [], BUSY = false, opener = null, DISCLOSE = '', AI = { default: 'local', providers: [] };
+let CHOICE = localStorage.getItem('ng_engine') || 'auto', STYLE = localStorage.getItem('ng_style') || 'brief';
 try { HIST = JSON.parse(sessionStorage.getItem('ng_chat') || '[]'); } catch { HIST = []; }
 const saveHist = () => sessionStorage.setItem('ng_chat', JSON.stringify(HIST.slice(-30)));
+const LABEL_OF = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', local: 'Local responder', guard: 'Server guard' };
+const usd = (n) => (n == null ? '' : n === 0 ? '$0' : n < 0.01 ? '$' + n.toFixed(4) : '$' + n.toFixed(3));
 
-function initChat(disclosureText) {
+function initChat(disclosureText, info) {
   DISCLOSE = disclosureText;
+  AI = info || AI;
   document.querySelectorAll('.ask-btn').forEach((b) => (b.hidden = false));
   const kbd = document.getElementById('kbd');
   if (TOUCH) kbd.remove(); else kbd.textContent = MAC ? '⌘K' : 'Ctrl K';
-  document.getElementById('chat-engine').textContent = ENGINE === 'claude' ? 'Claude Opus 5.5 · answers only from your book' : 'Local responder (no API key) · answers only from your book';
+  // Model picker: only providers with a key on the server can be chosen.
+  const def = AI.providers.find((p) => p.id === AI.default);
+  modelEl.innerHTML = `<option value="auto">Auto (${esc(def ? def.label : 'Local responder')})</option>`
+    + AI.providers.map((p) => `<option value="${p.id}" ${p.available ? '' : 'disabled'}>${esc(p.label)} · ${esc(p.model)}${p.available ? '' : ' (no key)'}</option>`).join('')
+    + '<option value="local">Local responder (no AI)</option>';
+  if (![...modelEl.options].some((o) => o.value === CHOICE && !o.disabled)) CHOICE = 'auto';
+  modelEl.value = CHOICE;
+  modelEl.addEventListener('change', () => { CHOICE = modelEl.value; localStorage.setItem('ng_engine', CHOICE); updateEngineLine(); });
+  styleEl.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === STYLE)));
+  styleEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-style]'); if (!b) return;
+    STYLE = b.dataset.style; localStorage.setItem('ng_style', STYLE);
+    styleEl.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  updateEngineLine();
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-open-chat]')) { opener = e.target.closest('[data-open-chat]'); openChat(); }
     else if (e.target.closest('[data-close-chat]')) closeChat();
@@ -463,9 +584,17 @@ function initChat(disclosureText) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); formEl.requestSubmit(); } });
   formEl.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (q && !BUSY) { input.value = ''; input.dispatchEvent(new Event('input')); sendQ(q); } });
   chipsEl.addEventListener('click', (e) => { const b = e.target.closest('button[data-q]'); if (b && !BUSY) sendQ(b.dataset.q); });
-  document.getElementById('chat-clear').addEventListener('click', () => { HIST = []; saveHist(); renderLog(); renderChips(); input.focus(); });
+  logEl.addEventListener('click', onLogClick);
+  document.getElementById('chat-clear').addEventListener('click', async () => { HIST = []; saveHist(); renderLog(); renderChips(); input.focus(); post('/api/assistant/clear').catch(() => {}); });
   renderLog();
 }
+
+function engineLabel(id) {
+  if (id === 'auto') return engineLabel(AI.default);
+  const p = AI.providers.find((x) => x.id === id);
+  return p ? `${p.label} (${p.model})` : 'Local responder, no API key';
+}
+function updateEngineLine() { document.getElementById('chat-engine').textContent = `${engineLabel(CHOICE)} · answers only from your book`; }
 
 function openChat(question) {
   if (!canAsk()) return;
@@ -483,28 +612,95 @@ function closeChat(refocus = true) {
   if (refocus) (opener || view).focus?.();
 }
 
-function fmtAnswer(text, cites = []) {
-  const ok = new Set(cites);
-  return esc(text).replace(/\bC\d{6}\b/g, (id) => (ok.has(id) ? `<a href="#client/${id}">${id}</a>` : id)).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+// Safe Markdown: everything is escaped first, then a small set of marks is turned into tags.
+// Only client IDs from your own book become links; there are no other links and no raw HTML.
+function md(text, cards = []) {
+  const ok = new Set(cards.map((c) => c.id));
+  const inline = (s) => esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, '$1<em>$2</em>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\bC\d{6}\b/g, (id) => (ok.has(id) ? `<a href="#client/${id}">${id}</a>` : id));
+  const out = []; let list = null;
+  for (const raw of String(text).split('\n')) {
+    const line = raw.trimEnd();
+    const b = line.match(/^\s*[-*•]\s+(.*)$/), n = line.match(/^\s*\d+[.)]\s+(.*)$/), h = line.match(/^\s*#{1,6}\s+(.*)$/);
+    if (b || n) {
+      const tag = b ? 'ul' : 'ol';
+      if (!list || list !== tag) { if (list) out.push(`</${list}>`); out.push(`<${tag}>`); list = tag; }
+      out.push(`<li>${inline((b || n)[1])}</li>`); continue;
+    }
+    if (list) { out.push(`</${list}>`); list = null; }
+    if (!line.trim()) continue;
+    out.push(h ? `<p><strong>${inline(h[1])}</strong></p>` : `<p>${inline(line)}</p>`);
+  }
+  if (list) out.push(`</${list}>`);
+  return out.join('');
 }
-function bubble(cls, html, by) {
+
+function bubble(cls, html) {
   const b = document.createElement('div');
   b.className = 'bubble ' + cls;
-  b.innerHTML = html + (by ? `<span class="by">${esc(by)}</span>` : '');
+  b.innerHTML = html;
   logEl.appendChild(b);
   logEl.scrollTop = logEl.scrollHeight;
   return b;
 }
-const byline = (m) => (m.engine === 'claude' ? 'Claude · from your book' : 'Local responder · from your book');
+
+const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 012 2v4h5.5a2 2 0 012 2.3l-1.2 6A2 2 0 0117.3 20H7"/></svg>';
+const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 13V4h3v9zM17 13l-4 7a2 2 0 01-2-2v-4H5.5a2 2 0 01-2-2.3l1.2-6A2 2 0 016.7 4H17"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/></svg>';
+
+function metaLine(m) {
+  const bits = [LABEL_OF[m.engine] || m.engine];
+  if (m.model) bits.push(m.model);
+  if (m.latency_ms) bits.push((m.latency_ms / 1000).toFixed(1) + ' s');
+  if (m.engine !== 'local' && m.engine !== 'guard' && m.cost_usd != null) bits.push(usd(m.cost_usd));
+  return bits.join(' · ');
+}
+function answerHtml(m) {
+  const cards = (m.cards || []).map((c) => `<a class="ccard" href="#client/${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.id)}</span><em>${c.points}</em>${c.held ? '<i>held</i>' : ''}</a>`).join('');
+  return `<div class="md">${md(m.text, m.cards)}</div>
+    ${m.answer_en ? `<details class="en"><summary>Show in English</summary><div class="md">${md(m.answer_en, m.cards)}</div></details>` : ''}
+    ${cards ? `<div class="ccards">${cards}</div>` : ''}
+    ${(m.notices || []).map((n) => `<p class="note">${esc(n)}</p>`).join('')}
+    <div class="foot"><span class="by">${esc(metaLine(m))}</span>${m.id ? `<span class="acts">
+      <button type="button" data-copy title="Copy answer" aria-label="Copy answer">${ICON_COPY}</button>
+      <button type="button" data-fb="1" data-id="${esc(m.id)}" aria-pressed="${m.fb === true}" title="Helpful" aria-label="Helpful">${ICON_UP}</button>
+      <button type="button" data-fb="0" data-id="${esc(m.id)}" aria-pressed="${m.fb === false}" title="Not helpful" aria-label="Not helpful">${ICON_DOWN}</button></span>` : ''}</div>`;
+}
+
+async function onLogClick(e) {
+  const copy = e.target.closest('[data-copy]');
+  if (copy) {
+    const text = copy.closest('.bubble').querySelector('.md').innerText;
+    try { await navigator.clipboard.writeText(text); toast('Answer copied.'); } catch { toast('Copy is not allowed in this browser.'); }
+    return;
+  }
+  const fb = e.target.closest('[data-fb]');
+  if (fb) {
+    const helpful = fb.dataset.fb === '1';
+    try {
+      await post('/api/assistant/feedback', { id: fb.dataset.id, helpful });
+      fb.parentElement.querySelectorAll('[data-fb]').forEach((x) => x.setAttribute('aria-pressed', String(x === fb)));
+      const m = HIST.find((x) => x.id === fb.dataset.id); if (m) { m.fb = helpful; saveHist(); }
+      toast(helpful ? 'Thanks. Marked helpful.' : 'Thanks. Marked not helpful; the admin view counts it.');
+    } catch (err) { toast(err.message); }
+  }
+}
 
 function renderLog() {
   logEl.innerHTML = '';
   bubble('sys', esc(DISCLOSE));
   if (!HIST.length) {
     const who = ME.role === 'auditor' ? 'the demo books (read-only)' : 'your book';
-    bubble('ai', `Hi ${esc(ME.name.split(' ')[0])}. I answer questions about ${who} only, with client IDs you can open. I cannot send, approve or change anything; you do that on the client page.`);
+    bubble('ai', `<div class="md"><p>${esc(greet())}, ${esc(ME.name.split(' ')[0])}. I answer questions about ${who} only, with client IDs you can open. Write in any language; I detect it and answer in it when an AI model is on.</p><p>I cannot send, approve or change anything; you do that on the client page.</p></div>`);
   }
-  for (const m of HIST) m.role === 'user' ? bubble('me', esc(m.text)) : bubble(m.warn ? 'warn' : 'ai', fmtAnswer(m.text, m.cites), m.warn ? '' : byline(m));
+  for (const m of HIST) {
+    if (m.role === 'user') bubble('me', esc(m.text) + (m.lang && m.lang !== 'en' ? `<span class="lang">${esc(m.langName)} detected</span>` : ''));
+    else if (m.warn) bubble('warn', esc(m.text));
+    else bubble('ai', answerHtml(m));
+  }
 }
 
 function renderChips() {
@@ -512,14 +708,14 @@ function renderChips() {
   const c = CURRENT_CLIENT;
   const first = c ? c.name.split(' ')[0] : '';
   const qs = c
-    ? [`Why is ${c.name} (${c.id}) on the list?`, `What did ${first} say most recently?`, `Is a key date coming up for ${first}?`]
-    : ['Who should I start with today?', 'Which key dates fall in the 60-day window?', 'Which drafts are held, and why?', 'How many cases are locked for an advisor?'];
+    ? [`Why is ${c.name} (${c.id}) on the list?`, `Prepare talking points for ${c.name} (${c.id})`, `What did ${first} say most recently?`, `When did ${first} join, and when did the contract end?`, `Is a key date coming up for ${first}?`]
+    : ['Give me my morning brief', 'Who should I start with today?', 'Who have I not contacted yet?', 'Which key dates fall in the next 60 days?', 'Which drafts are held, and why?', 'How does the score work?'];
   chipsEl.innerHTML = HIST.length > 6 ? '' : qs.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q.replace(/ \(C\d{6}\)/, ''))}</button>`).join('');
 }
 
 async function reveal(el, html) {
   if (REDUCED) { el.innerHTML = html; return; }
-  // Reveal word by word; tags stay whole so links are never cut.
+  // Reveal word by word; tags stay whole so links and lists are never cut.
   const parts = html.split(/(<[^>]+>|\s+)/).filter(Boolean);
   const step = Math.max(1, Math.ceil(parts.length / 70));
   for (let i = 0; i <= parts.length; i += step) {
@@ -532,19 +728,19 @@ async function reveal(el, html) {
 
 async function sendQ(q) {
   BUSY = true; sendBtn.disabled = true; chipsEl.innerHTML = '';
-  const history = HIST.filter((m) => !m.warn).slice(-8).map((m) => ({ role: m.role, text: m.text }));
-  HIST.push({ role: 'user', text: q }); saveHist();
-  bubble('me', esc(q));
-  const wait = bubble('ai', '<span class="typing" aria-label="Thinking"><i></i><i></i><i></i></span>');
+  const u = { role: 'user', text: q };
+  HIST.push(u); saveHist();
+  const mine = bubble('me', esc(q));
+  const wait = bubble('ai', `<span class="typing" aria-label="Thinking"><i></i><i></i><i></i></span><span class="by">${esc(engineLabel(CHOICE))}</span>`);
   try {
-    const r = await post('/api/assistant', { message: q, history, page_client: CURRENT_CLIENT?.id || null });
-    const m = { role: 'assistant', text: r.answer, cites: r.cites || [], engine: r.engine };
+    const r = await post('/api/assistant', { message: q, page_client: CURRENT_CLIENT?.id || null, engine: CHOICE, style: STYLE });
+    if (r.language && r.language !== 'en') { u.lang = r.language; u.langName = r.language_name; mine.insertAdjacentHTML('beforeend', `<span class="lang">${esc(r.language_name)} detected</span>`); }
+    const m = { role: 'assistant', id: r.id, text: r.answer, answer_en: r.answer_en, cards: r.cards || [], engine: r.engine, model: r.model, latency_ms: r.latency_ms, cost_usd: r.cost_usd, notices: r.notices || [] };
     HIST.push(m); saveHist();
-    const html = fmtAnswer(m.text, m.cites);
-    wait.innerHTML = '';
-    const body = document.createElement('span'); wait.appendChild(body);
-    await reveal(body, html);
-    wait.insertAdjacentHTML('beforeend', `<span class="by">${esc(byline(m))}${r.notice ? ' · ' + esc(r.notice) : ''}</span>`);
+    wait.innerHTML = answerHtml(m);
+    const body = wait.querySelector('.md');
+    const full = body.innerHTML;
+    await reveal(body, full);
   } catch (e) {
     wait.remove();
     if (e.message !== 'signed out') { const m = { role: 'assistant', text: e.message, warn: true }; HIST.push(m); saveHist(); bubble('warn', esc(e.message)); }

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/app.css?v=6">
+<link rel="stylesheet" href="/css/app.css?v=8">
 </head>
 <body>
 <div class="shell">
@@ -30,6 +30,11 @@
       <div><h2>Ask NorthGate</h2><p id="chat-engine">Answers only from your own book</p></div>
       <button class="x" type="button" data-close-chat aria-label="Close assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
+    <div class="chat-ctl">
+      <label for="chat-model">Model</label>
+      <select id="chat-model"></select>
+      <div class="seg mini" id="chat-style" role="group" aria-label="Answer length"><button type="button" data-style="brief" aria-pressed="true">Brief</button><button type="button" data-style="detailed" aria-pressed="false">Detailed</button></div>
+    </div>
     <div class="log-c" id="chat-log" role="log" aria-live="polite"></div>
     <div class="chips" id="chat-chips"></div>
     <div class="composer">
@@ -45,6 +50,6 @@
 <nav class="tabs" id="tabs" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
-<script type="module" src="/js/app.js?v=6"></script>
+<script type="module" src="/js/app.js?v=9"></script>
 </body>
 </html>
