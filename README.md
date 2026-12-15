@@ -16,10 +16,11 @@ writes, and a person approves every message.**
 |---|---|
 | Home page | 3D emerald dollar and N scene; headings rise word by word, the 89% and the score count up, score bars fill, lists arrive one by one, and the header hides while you read down, shows the section you are in and a reading-progress line. All of it switches off when the device asks for reduced motion; the **Motion** switch in the header turns it back on for this site (saved in the browser, and shared with the sign-in page and the workspace). With motion off the hero shows a rendered still of the 3D dollar. |
 | Sign-in | Dark panel with the 3D dollar and how sign-in protects data, then three steps: pick who you are (photo cards for managers, chips for other roles), passcode with Show and a Caps Lock warning, and a six-box one-time code that accepts a pasted code, counts down its five minutes and submits itself. Wrong entries shake the card and clear. |
-| Overview | Today's priority list, key dates, held drafts, the monthly status of the book. |
+| Overview | Today's priority list, **follow-ups** (overdue, today, this week), key dates, held drafts, the monthly status of the book. A badge on Overview in the menu counts follow-ups due today or overdue. |
+| Reminders | **Connect my calendar** gives each manager a private calendar address (Apple Calendar, Google, Outlook) with follow-ups and key dates, each with a 9:00 reminder; it can be replaced or turned off, and a one-time .ics download is there too. **Remind me in this browser** pops up due follow-ups while NorthGate is open. **Email me this week** and a morning email (8:00, only on days something is due) go through the n8n "NorthGate notices" workflow to the demo inbox. Calendars, alerts and emails carry client IDs only, never names or notes. |
 | Clients | Sortable table: ID, client, points, segment, joined\*, contract end\*, awards\*, transferable value, queue, transfer, outreach, next key date. Filters (list, queue, channel, contract ended, held) and CSV export of the filtered rows. |
-| Client page | Why the client is on the list, a profile panel, holdings, the message thread (with **Translate to English** on non-English messages), a timeline of everything recorded for the client, and the draft with approve (read confirmation), edit (re-checked), reject (reason required), escalate and an 8-second undo. **Previous / Next** (or the J and K keys) moves through the list you opened it from: the priority list, the clients table or the monthly report. |
-| Monthly report | One status for every client this month (needs action, held, contacted, rejected, escalated, with an advisor, watch, snoozed, not contactable, quiet) with the next step, this month's recorded work, transfer signals and key dates. Click a status to filter; export CSV or print to PDF. The data is one snapshot, so the report shows status, not change since last month. |
+| Client page | Why the client is on the list, a profile panel, holdings, the message thread (with **Translate to English** on non-English messages), a timeline of everything recorded for the client, and the draft with approve (read confirmation), edit (re-checked), reject (reason required), escalate and an 8-second undo. **Your work log**: log a call with its outcome (staying, still deciding, moving the shares, voicemail, no answer, asked not to be contacted), a note and the next follow-up (quick dates, snooze a day); private notes; "asked not to be contacted" stops calls and follow-ups until the manager allows contact again with a reason. **Prepare for the call** opens a one-page sheet (why now with the client's own words, key date, products, talking points, what to keep in mind, last contact, notes, lines for notes) that prints or saves as PDF. **Previous / Next** (or the J and K keys) moves through the list you opened it from: the priority list, the clients table or the monthly report. |
+| Monthly report | One status for every client this month (needs action, held, contacted, rejected, escalated, with an advisor, watch, snoozed, not contactable, quiet) with the next step, this month's recorded work (calls, follow-ups, notes), transfer signals and key dates. Click a status to filter; export CSV or print to PDF. The data is one snapshot, so the report shows status, not change since last month. |
 | Cases | Search, urgent reasons first (expiring SARs, blackout, legal, approval requests, injection), days waiting counted to the data date, and a link to each client. |
 | Action history | Grouped by day, filter by action or person, search by client or detail, hide assistant questions, export CSV. |
 | Ask NorthGate | The manager assistant. Choose Claude, ChatGPT, Gemini or the local responder; Brief or Detailed answers; Markdown formatting; language detection with an English copy; client cards; copy and thumbs up/down. It reads; it never sends, approves or advises. |
@@ -62,7 +63,8 @@ npm start
 ```
 
 Open http://127.0.0.1:8080, choose **Secure sign in**, sign in as a demo user with your passcode, then
-type the six-digit code that the server prints in its console.
+type the six-digit code. It is emailed to the demo inbox when the n8n notices workflow is connected
+(below); otherwise, or if n8n fails, the server prints it in its console.
 
 | User | Role | Sees |
 |---|---|---|
@@ -73,6 +75,27 @@ type the six-digit code that the server prints in its console.
 | avery.brooks | Licensed advisor | Escalated cases |
 | rowan.ellis | Auditor | Every demo book, read-only |
 | casey.morgan | Admin | Integrations and model comparison, no client data |
+
+## Email codes and reminders (n8n)
+
+The workflow **NorthGate notices** in n8n receives a webhook from the server and sends one of two
+emails, which n8n writes itself: a sign-in code, or a list of follow-ups due (client IDs only). It
+only ever sends to the demo inbox fixed in the workflow. To turn it on:
+
+1. In n8n, open **NorthGate notices**, open the Gmail node and connect a Gmail account.
+2. Publish the workflow.
+3. In `.env`, set `N8N_NOTIFY_WEBHOOK_URL` to its production webhook address and `MFA_EMAIL` to the
+   inbox, then restart the server.
+
+Until then, codes print in the server console and the reminder button says what is missing.
+
+## Calendars
+
+**Connect my calendar** on the Overview makes a private address such as
+`http://127.0.0.1:8080/api/calendar/feed/<48 characters>.ics`. Calendar apps check it about every
+hour. Apple Calendar on the same computer can use it now. Google Calendar and Outlook fetch it from
+their own servers, so they need NorthGate on a public address. Anyone with the address sees the
+client IDs and dates, so the dialog can replace it or turn it off.
 
 ## Environment variables
 
@@ -92,6 +115,9 @@ All are read on the server. None reaches the browser, the logs or the model's co
 | `ASSISTANT_DAILY_BUDGET_USD` | 2 | Daily spend limit across all users; then answers fall back to local. Admin alert above 80%. |
 | `ASSISTANT_USER_DAILY_LIMIT` | 200 | AI messages per manager per day. |
 | `ASSISTANT_TIMEOUT_MS` | 45000 | Provider timeout; on timeout the local responder answers. |
+| `MFA_EMAIL` | blank | The demo inbox that sign-in codes and reminders go to. Shown masked in the app. Keep it in `.env` only. |
+| `N8N_NOTIFY_WEBHOOK_URL` | blank | Webhook of the n8n "NorthGate notices" workflow. Blank: codes print in the console and reminder emails are off. |
+| `DIGEST_HOUR` | 8 | Hour (server time) after which the morning reminder email goes out. |
 | `NORTHGATE_VAR` | server/var | Folder for state, audit and usage logs (the tests point it at a temp folder). |
 
 ## Price per message: Claude, ChatGPT and Gemini
@@ -208,8 +234,9 @@ node tests/run.mjs
 ```
 
 The script starts two servers on spare ports with empty state folders and no AI or n8n keys, signs
-in through the real MFA flow, runs 27 tests over HTTP and writes [docs/test-log.md](docs/test-log.md).
-Last run: **27 of 27 passed** (15 tests, 3 traps, 9 checks for the newer features).
+in through the real MFA flow, runs 31 tests over HTTP and writes [docs/test-log.md](docs/test-log.md).
+Last run: **31 of 31 passed** (15 tests, 3 traps, 13 checks for the newer features, including follow-ups,
+do-not-contact, work-log permissions and the private calendar address).
 
 The course's own 15-test spreadsheet (`Tests/test_log_15.xlsx`) was not in this folder, so the 15
 tests are reconstructed from the brief's requirements and labelled that way. Provider answers are not

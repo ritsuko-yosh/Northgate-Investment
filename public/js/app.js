@@ -106,6 +106,7 @@ async function boot() {
   if (!sessionStorage.getItem('ng_disclosed')) { sessionStorage.setItem('ng_disclosed', '1'); window._disclose = me.disclosure; }
   if (canAsk()) initChat(me.disclosure, me.assistant);
   window.addEventListener('hashchange', route);
+  if (ME.role === 'manager') { checkReminders(true); setInterval(checkReminders, 10 * 60e3); }
   // J / K move through the list a client page was opened from.
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !location.hash.startsWith('#client/') || (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], .chat'))) return;
@@ -125,13 +126,14 @@ async function route() {
   const h = location.hash || (ME.role === 'admin' ? '#admin' : ME.role === 'advisor' ? '#cases' : '#home');
   const base = h.split('?')[0];
   if (base !== lastRoute) { window.scrollTo({ top: 0 }); lastRoute = base; }
-  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || (h.startsWith('#client/') && a.getAttribute('href') === '#clients') ? 'page' : 'false');
+  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || ((h.startsWith('#client/') || h.startsWith('#prep/')) && a.getAttribute('href') === '#clients') ? 'page' : 'false');
   document.querySelectorAll('#nav a, #tabs a').forEach(mark);
   CURRENT_CLIENT = null;
   try {
     if (h === '#home') await home();
     else if (h.startsWith('#clients')) await clients(new URLSearchParams(h.split('?')[1] || ''));
     else if (h.startsWith('#client/')) await client(h.split('/')[1]);
+    else if (h.startsWith('#prep/')) await prep(h.split('/')[1]);
     else if (h === '#cases') await cases();
     else if (h.startsWith('#report')) await report(new URLSearchParams(h.split('?')[1] || ''));
     else if (h === '#history') await history();
@@ -150,7 +152,8 @@ const abc = (c) => `<span class="abc" role="img" aria-label="Intent ${c.A}, Beha
 
 // ---------------- overview ----------------
 async function home() {
-  const o = await api('/api/overview');
+  const [o, fl] = await Promise.all([api('/api/overview'), api('/api/followups').catch(() => ({ followups: [] }))]);
+  const fus = fl.followups || [];
   const max = Math.max(...o.buckets.map((b) => b.count), 1);
   const ro = ME.role === 'auditor';
   const first = ME.name.split(' ')[0];
@@ -190,6 +193,11 @@ async function home() {
       <div class="abc-key"><span>Intent (of 40)</span><span>Behavior (of 40)</span><span>Relationship (of 20)</span></div>` : '<p class="empty">No clients above the cut-off this month.</p>'}
     </section>
     <div class="grid">
+      <section class="panel" data-rise><h2>Follow-ups <small>${fus.length ? `${fus.filter((f) => f.due_in <= 0).length} due today or overdue · ${fus.length} open` : 'none open'}</small></h2>
+        ${fus.length ? fus.slice(0, 6).map((f) => `<a class="deadline" href="#client/${esc(f.client_id)}"><b>${fmtShort(f.date)}</b><span>${esc(f.name)}${f.note ? ` <span class="muted">· ${esc(f.note)}</span>` : ''}</span><span class="pill ${dueTone(f.due_in)}">${dueLabel(f.due_in)}</span></a>`).join('') + (fus.length > 6 ? `<p class="muted" data-mt="8">And ${fus.length - 6} more in the monthly report.</p>` : '') : '<p class="muted">None yet. Log a call on a client to set one.</p>'}
+        ${ro ? '' : `<div class="row rem-row" data-mt="12"><button class="btn btn-primary" type="button" data-rem="cal">${fl.calendar ? 'Calendar connected' : 'Connect my calendar'}</button>${fl.email_to ? '<button class="btn" type="button" data-rem="email">Email me this week</button>' : ''}<button class="btn" type="button" data-rem="notify" aria-pressed="${notifyOn()}">${notifyOn() ? 'Browser reminders on' : 'Remind me in this browser'}</button></div>
+        <p class="muted" data-mt="8">Your calendar gets follow-ups and key dates with client IDs only, each with a 9:00 reminder. ${fl.email_to ? `On days something is due, a reminder email goes to ${esc(fl.email_to)} at ${fl.digest_hour}:00.` : 'Email reminders turn on once the n8n notices workflow is connected.'}</p>`}
+      </section>
       <section class="panel" data-rise><h2>Key dates <small>next 90 days · lime marks the ${win}-day priority window</small></h2>
         ${o.deadlines.length ? `<div class="tl"><span class="axis"></span><span class="win" data-s="${win / span}"></span>${pins}
           <span class="tick start" data-x="0">Today</span><span class="tick" data-x="${(30 / span) * 100}">30 d</span><span class="tick" data-x="${(win / span) * 100}">${win} d</span><span class="tick end" data-x="100">90 d</span></div>
@@ -210,6 +218,12 @@ async function home() {
   </section>`;
   paint(html, () => {
     setList('Priority list', o.today.map((c) => c.client_id));
+    view.querySelector('.rem-row')?.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-rem]')?.dataset.rem; if (!k) return;
+      if (k === 'cal') return calendarDialog();
+      if (k === 'notify') { await toggleNotify(); e.target.closest('[data-rem]').textContent = notifyOn() ? 'Browser reminders on' : 'Remind me in this browser'; e.target.closest('[data-rem]').setAttribute('aria-pressed', String(notifyOn())); return; }
+      if (k === 'email') { const b = e.target.closest('[data-rem]'); b.disabled = true; try { toast((await post('/api/reminders/email')).message); } catch (x) { toast(x.message); } finally { b.disabled = false; } }
+    });
     view.querySelector('#askbar')?.addEventListener('submit', (e) => { e.preventDefault(); const q = view.querySelector('#askq').value.trim(); openChat(q || null); view.querySelector('#askq').value = ''; });
     view.querySelector('.seg')?.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-f]'); if (!b) return;
@@ -331,12 +345,12 @@ async function client(id) {
   const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
   CURRENT_CLIENT = { id: c.client_id, name: c.name };
   const d = c.detail;
-  const askBtn = canAsk() ? `<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '';
+  const askBtn = (canAsk() ? `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a><button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
   const head = `${pager(c.client_id)}<div class="topline" data-rise><div><h1>${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.queue)}${d ? ` · Rank ${d.rank} · prefers ${esc(d.preferred_channel)}, ${d.preferred_language === 'es' ? 'Spanish' : 'English'}, ${esc(d.best_contact_time || '')}` : ''}</p></div>
     <div class="status3"><span class="pill" title="Employment status">Employment: ${c.employment_status ? 'Active' : 'not recorded'}</span><span class="pill" title="Transfer status">Transfer: ${esc(lab(c.transfer_status) || '—')}</span><span class="pill" title="Outreach status">Outreach: ${esc(c.outreach_status ? lab(c.outreach_status) : 'not on list')}</span>${askBtn}</div></div>`;
   const wireAsk = () => view.querySelector('[data-ask-client]')?.addEventListener('click', () => openChat(`Why is ${c.name} (${c.client_id}) on the list, and what did they say most recently?`));
   if (!d) {
-    paint(`${head}<div class="panel" data-rise><h2>Not on this month's priority list</h2><p>Points: <b>${c.score}</b>. Queue reason: ${esc(c.queue_reason)}.</p><p class="muted" data-mt="8">Details for this client: ${NO_DATA}</p><p data-mt="10"><a href="#clients">Back to clients</a></p></div><section class="panel" data-rise><h2>Timeline</h2>${timeline(trail.entries)}</section>`, wireAsk);
+    paint(`${head}<div class="grid g-detail"><div class="grid"><div class="panel" data-rise><h2>Not on this month's priority list</h2><p>Points: <b>${c.score}</b>. Queue reason: ${esc(c.queue_reason)}.</p><p class="muted" data-mt="8">Details for this client: ${NO_DATA}</p><p data-mt="10"><a href="#clients">Back to clients</a></p></div><section class="panel" data-rise><h2>Timeline</h2>${timeline(trail.entries)}</section></div><div class="grid">${workPanel(c)}</div></div>`, () => { wireAsk(); wireWork(c); });
     return;
   }
   const evidenceFor = (field) => (d.evidence || []).filter((e) => e.field === field);
@@ -371,11 +385,12 @@ async function client(id) {
     </div>
     <div class="grid">
       <section class="panel" id="draft-panel" data-rise>${draftPanel(c, ro)}</section>
+      ${workPanel(c)}
       <section class="panel" data-rise><h2>Timeline <small>${trail.entries.length} recorded</small></h2>${timeline(trail.entries)}</section>
     </div>
   </div>`;
   paint(html, () => {
-    wireDraft(c); wireAsk();
+    wireDraft(c); wireAsk(); wireWork(c);
     view.querySelector('.thread')?.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-tr]'); if (!btn) return;
       btn.disabled = true; btn.textContent = 'Translating…';
@@ -385,6 +400,183 @@ async function client(id) {
         btn.remove();
       } catch (err) { btn.disabled = false; btn.textContent = 'Translate to English'; toast(err.message); }
     });
+  });
+}
+
+// ---------------- work log: calls, follow-ups, notes ----------------
+const OUTCOMES = [['staying', 'Staying with us'], ['deciding', 'Still deciding'], ['moving', 'Moving the shares'], ['voicemail', 'Left a voicemail'], ['no_answer', 'No answer'], ['do_not_contact', 'Asked not to be contacted']];
+const isoDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA'); };
+function dueIn(date) { return Math.round((Date.parse(date + 'T12:00:00') - Date.parse(isoDay() + 'T12:00:00')) / 86400000); }
+function dueLabel(n) { return n < 0 ? `${-n} day${n === -1 ? '' : 's'} overdue` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? `In ${n} days` : `In ${Math.round(n / 7)} week${n < 11 ? '' : 's'}`; }
+const dueTone = (n) => (n < 0 ? 'stop' : n === 0 ? 'warn' : '');
+
+function workPanel(c) {
+  const w = c.work || { notes: [], calls: [], followup: null };
+  const ro = ME.role !== 'manager';
+  const handled = /Licensed advisor|Human first/.test(c.queue || '');
+  const f = w.followup;
+  const fu = f ? `<div class="fu-set"><div><b>Follow up ${fmtDate(f.date)}</b> <span class="pill ${dueTone(dueIn(f.date))}">${dueLabel(dueIn(f.date))}</span>${f.note ? `<p>${esc(f.note)}</p>` : ''}</div>${ro ? '' : '<div class="row"><button class="btn btn-primary" type="button" data-w="done">Done</button><button class="btn" type="button" data-w="snooze">Snooze a day</button><button class="btn" type="button" data-w="clear">Clear</button></div>'}</div>` : '<p class="muted">No follow-up set.</p>';
+  const quick = `<span class="quick" role="group" aria-label="Quick dates">${[['+2 days', 2], ['+1 week', 7], ['+2 weeks', 14], ['+1 month', 30]].map(([t, n]) => `<button type="button" class="chip" data-days="${n}">${t}</button>`).join('')}</span>`;
+  const callForm = ro || handled || w.do_not_contact ? '' : `<form class="callf" id="call-form" novalidate>
+      <fieldset><legend>How did the call go?</legend><div class="outcomes">${OUTCOMES.map(([k, t]) => `<label class="chip-r"><input type="radio" name="outcome" value="${k}"><span>${t}</span></label>`).join('')}</div></fieldset>
+      <div class="field"><label for="call-note">What happened <span class="muted">(optional)</span></label><textarea id="call-note" maxlength="400" rows="3" placeholder="Example: Wants to compare fees first. Call after the ESPP date."></textarea></div>
+      <div class="field fu-field"><label for="call-fu">Next follow-up <span class="muted">(optional)</span></label><div class="row"><input type="date" id="call-fu" min="${isoDay()}">${quick}</div></div>
+      <div class="err" id="call-err" role="alert"></div>
+      <button class="btn btn-primary" type="submit">Log the call</button></form>`;
+  const fuForm = ro || w.do_not_contact ? '' : `<details class="fu-form"><summary>${f ? 'Change the follow-up' : 'Set a follow-up without a call'}</summary><form id="fu-form" novalidate><div class="row"><input type="date" id="fu-date" min="${isoDay()}" aria-label="Follow-up date" value="${f ? esc(f.date) : ''}">${quick}</div><input id="fu-note" maxlength="160" placeholder="What to do (optional)" aria-label="What to do" value="${f ? esc(f.note || '') : ''}"><button class="btn" type="submit">Save follow-up</button></form></details>`;
+  const noteForm = ro ? '' : `<form id="note-form" class="note-f" novalidate><label class="sr" for="note-t">Add a note</label><textarea id="note-t" maxlength="600" rows="2" placeholder="Add a private note about this client"></textarea><button class="btn" type="submit">Save note</button></form>`;
+  const items = [...w.calls.map((x) => ({ ...x, kind: 'call' })), ...w.notes.map((x) => ({ ...x, kind: 'note' }))].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 8);
+  const log = items.length ? `<ol class="wlog">${items.map((x) => `<li class="${x.kind}"><b>${x.kind === 'call' ? esc(x.label) : 'Note'}</b><time>${fmtTime(x.ts)} · ${esc(x.by)}</time>${(x.kind === 'call' ? x.note : x.text) ? `<p>${esc(x.kind === 'call' ? x.note : x.text)}</p>` : ''}</li>`).join('')}</ol>` : '<p class="muted">No calls or notes yet.</p>';
+  const dnc = w.do_not_contact ? `<div class="notice stop">This client asked not to be contacted. No calls or follow-ups.${ro ? '' : ' <button class="btn" type="button" data-w="contact-ok">Allow contact again</button>'}</div>` : '';
+  const handledNote = handled && !ro ? '<p class="muted">A licensed advisor or a person handles this client, so calls are logged there. You can still keep notes.</p>' : '';
+  return `<section class="panel work" id="work" data-rise><h2>Your work log <small>${ro ? 'read-only' : 'kept in your book · never sent to the AI'}</small></h2>
+    ${dnc}<div class="fu">${fu}</div>${callForm}${handledNote}${fuForm}
+    <h3 class="sub-h">Calls and notes</h3>${log}${noteForm}</section>`;
+}
+
+function wireWork(c) {
+  const box = view.querySelector('#work'); if (!box) return;
+  const id = c.client_id;
+  const reload = (msg) => { toast(msg); checkReminders(); client(id).then(() => view.querySelector('#work')?.scrollIntoView({ block: 'start' })); };
+  box.addEventListener('click', async (e) => {
+    const chip = e.target.closest('[data-days]');
+    if (chip) { const input = chip.closest('.row').querySelector('input[type="date"]'); input.value = isoDay(Number(chip.dataset.days)); input.dispatchEvent(new Event('change')); return; }
+    const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return;
+    try {
+      if (w === 'done') return reload((await post(`/api/clients/${id}/followup-done`)).message);
+      if (w === 'clear') return reload((await post(`/api/clients/${id}/followup`, { date: '' })).message);
+      if (w === 'snooze') { const f = c.work.followup; const base = f.date < isoDay() ? isoDay() : f.date; const d = new Date(base + 'T12:00:00'); d.setDate(d.getDate() + 1); return reload((await post(`/api/clients/${id}/followup`, { date: d.toLocaleDateString('en-CA'), note: f.note || '' })).message); }
+      if (w === 'contact-ok') { const note = await ask('Allow contact again', 'Why is contact allowed again? For example: the client called in and asked us to call back.', true); if (note === null) return; return reload((await post(`/api/clients/${id}/contact-ok`, { note })).message); }
+    } catch (err) { toast(err.message); }
+  });
+  box.querySelector('#call-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = box.querySelector('#call-err'); err.textContent = '';
+    const outcome = box.querySelector('input[name="outcome"]:checked')?.value;
+    if (!outcome) { err.textContent = 'Pick how the call went.'; return; }
+    const btn = e.submitter; btn.disabled = true;
+    try { reload((await post(`/api/clients/${id}/call`, { outcome, note: box.querySelector('#call-note').value, followup_date: box.querySelector('#call-fu').value })).message); }
+    catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+  box.querySelector('#call-form')?.addEventListener('change', (e) => {
+    if (e.target.name !== 'outcome') return;
+    const fu = box.querySelector('.fu-field'); const dnc = e.target.value === 'do_not_contact';
+    fu.hidden = dnc; if (dnc) box.querySelector('#call-fu').value = '';
+    if (!box.querySelector('#call-fu').value && ['deciding', 'voicemail', 'no_answer'].includes(e.target.value)) box.querySelector('#call-fu').value = isoDay(e.target.value === 'deciding' ? 7 : 2);
+  });
+  box.querySelector('#fu-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { reload((await post(`/api/clients/${id}/followup`, { date: box.querySelector('#fu-date').value, note: box.querySelector('#fu-note').value })).message); } catch (x) { toast(x.message); }
+  });
+  box.querySelector('#note-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = box.querySelector('#note-t').value.trim(); if (!t) return toast('Write the note first.');
+    try { reload((await post(`/api/clients/${id}/note`, { text: t })).message); } catch (x) { toast(x.message); }
+  });
+}
+
+// ---------------- reminders: menu badge, browser alerts, calendar link ----------------
+const notifyOn = () => localStorage.getItem('ng_notify') === 'on' && 'Notification' in window && Notification.permission === 'granted';
+async function toggleNotify() {
+  if (!('Notification' in window)) return toast('This browser cannot show reminders.');
+  if (notifyOn()) { localStorage.setItem('ng_notify', 'off'); return toast('Browser reminders off.'); }
+  const perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+  if (perm !== 'granted') return toast('Reminders are blocked for this site. Allow notifications in the browser settings.');
+  localStorage.setItem('ng_notify', 'on');
+  toast('Browser reminders on. While NorthGate is open, follow-ups due today pop up once.');
+  checkReminders();
+}
+async function checkReminders(first = false) {
+  let fl; try { fl = await api('/api/followups'); } catch { return; }
+  const due = (fl.followups || []).filter((f) => f.due_in <= 0);
+  for (const nav of document.querySelectorAll('#nav a[href="#home"], #tabs a[href="#home"]')) {
+    let b = nav.querySelector('.nav-badge');
+    if (!due.length) { b?.remove(); continue; }
+    if (!b) { b = document.createElement('span'); b.className = 'nav-badge'; nav.append(b); }
+    b.textContent = due.length; b.title = `${due.length} follow-up${due.length === 1 ? '' : 's'} due or overdue`;
+  }
+  if (first && due.length && !sessionStorage.getItem('ng_due_told')) { sessionStorage.setItem('ng_due_told', '1'); toast(`${due.length} follow-up${due.length === 1 ? ' is' : 's are'} due today or overdue. They are on the Overview.`); }
+  if (!notifyOn()) return;
+  const shown = JSON.parse(localStorage.getItem('ng_notified') || '{}'), day = isoDay();
+  for (const f of due) {
+    const k = `${f.client_id}:${f.date}`;
+    if (shown[k] === day) continue;
+    shown[k] = day;
+    // Client ID only: a notification can show on a locked screen.
+    const n = new Notification('NorthGate follow-up', { body: `${f.client_id} · ${dueLabel(f.due_in)}`, tag: 'ng-' + f.client_id, icon: '/assets/favicon.svg' });
+    n.onclick = () => { window.focus(); location.hash = '#client/' + f.client_id; n.close(); };
+  }
+  localStorage.setItem('ng_notified', JSON.stringify(shown));
+}
+async function calendarDialog() {
+  const dlg = document.getElementById('dlg');
+  let link, changed = false;
+  const wasLinked = !!view.querySelector('[data-rem="cal"]')?.textContent.includes('connected');
+  try { link = (await post('/api/calendar/link', {})).link; } catch (e) { return toast(e.message); }
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  const paintDlg = () => {
+    dlg.innerHTML = `<form method="dialog" class="cal-dlg"><h2>Connect your calendar</h2>
+      <p>Your calendar app subscribes to this private address and checks it about every hour. Follow-ups and key dates appear with client IDs only, each with a 9:00 reminder.</p>
+      <div class="field"><label for="cal-url">Your private calendar address</label><div class="row"><input id="cal-url" readonly value="${esc(link.url)}"><button class="btn" type="button" data-c="copy">Copy</button></div></div>
+      <div class="row cal-apps"><a class="btn btn-primary" href="${esc(link.webcal)}">Open in Apple Calendar</a><a class="btn" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(link.webcal)}" target="_blank" rel="noopener noreferrer">Google Calendar</a><a class="btn" href="https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(link.url)}&amp;name=NorthGate" target="_blank" rel="noopener noreferrer">Outlook</a></div>
+      ${local ? '<p class="notice warn">NorthGate is running on this computer, so Google and Outlook cannot reach the address from their servers. Apple Calendar on this Mac works now. The others work once NorthGate has a public web address.</p>' : ''}
+      <p class="muted">Last checked by a calendar: ${link.last_fetch ? fmtTime(link.last_fetch) : 'not yet'}. Anyone with the address can see the client IDs and dates, so keep it private.</p>
+      <div class="row"><button class="btn" type="button" data-c="new">Make a new address</button><button class="btn btn-stop" type="button" data-c="off">Turn off</button><span class="grow"></span><a class="btn" href="/api/calendar.ics" download="northgate.ics">Download once (.ics)</a><button class="btn" value="close">Close</button></div></form>`;
+  };
+  paintDlg();
+  dlg.onclick = async (e) => {
+    const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return;
+    try {
+      if (c === 'copy') { await navigator.clipboard.writeText(link.url); return toast('Calendar address copied.'); }
+      if (c === 'new') { link = (await post('/api/calendar/link', { action: 'new' })).link; changed = true; paintDlg(); return toast('New address made. The old one stopped working.'); }
+      if (c === 'off') { const r = await post('/api/calendar/link', { action: 'off' }); changed = true; dlg.close(); toast(r.message); }
+    } catch (x) { toast(x.message); }
+  };
+  dlg.addEventListener('close', () => { dlg.onclick = null; if ((changed || !wasLinked) && (!location.hash || location.hash === '#home')) home(); }, { once: true });
+  dlg.showModal();
+}
+
+// ---------------- call prep sheet (printable) ----------------
+async function prep(id) {
+  const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
+  const d = c.detail, w = c.work || { notes: [], calls: [], followup: null };
+  const lang = d ? (d.preferred_language === 'es' ? 'Spanish' : 'English') : (c.language === 'es' ? 'Spanish' : c.language ? 'English' : 'not recorded');
+  const top = d ? [...(d.reasons || [])].sort((a, b) => b.points - a.points).slice(0, 3) : [];
+  const quote = (field) => (d?.evidence || []).find((e) => e.field === field);
+  const why = d ? `<ol class="why">${top.map((r) => { const q = quote(r.field); return `<li><b>${esc(r.label)}</b> <span class="muted">+${r.points}</span>${q ? `<q>${esc(q.quote)}</q><small>${esc(q.channel)}, ${fmtTime(q.ts)}</small>` : ''}</li>`; }).join('')}</ol><p class="muted">${d.A} + ${d.B} + ${d.C} = ${d.score} points · rank ${d.rank}</p>` : `<p>${c.score} points · ${esc(c.queue_reason || c.queue)}. Reasons: ${NO_DATA}</p>`;
+  const ideas = d?.conversation_ideas ? `<ul>${d.conversation_ideas.split('|').map((t) => `<li>${esc(t.trim())}</li>`).join('')}</ul>` : `<p class="muted">${NO_DATA}</p>`;
+  const rules = [
+    d?.product_offers_disabled && 'They said they have decided to transfer. Respect it; mention other accounts only if they ask.',
+    'Tax questions go to a licensed advisor. No tax, legal or investment advice on this call.',
+    'Do not promise outcomes, prices or timings.',
+    d?.needs_confirmation && !d.reviewed_conflict && `Offer wording is on hold: ${d.needs_confirmation}`,
+    lang === 'Spanish' && 'They prefer Spanish.',
+    w.do_not_contact && 'They asked not to be contacted. Do not call.',
+  ].filter(Boolean);
+  const lastCall = w.calls[0];
+  const lastOut = (d?.messages || []).filter((m) => m.dir !== 'inbound').slice(-1)[0];
+  const lastIn = (d?.messages || []).filter((m) => m.dir === 'inbound').slice(-1)[0];
+  const f = w.followup;
+  paint(`<div class="prep">
+    <div class="topline no-print" data-rise><a class="btn" href="#client/${esc(id)}">Back to ${esc(c.name.split(' ')[0])}</a><div class="row"><button class="btn btn-primary" type="button" id="prep-print">Print or save PDF</button><a class="btn" href="#client/${esc(id)}" id="prep-log">Log the call</a></div></div>
+    <article class="sheet" data-rise>
+      <header><h1>Call prep: ${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.segment || d?.segment || 'segment not recorded')} · prefers ${esc(d?.preferred_channel || c.channel || 'not recorded')} · ${lang}${d?.best_contact_time ? ` · best time: ${esc(d.best_contact_time)}` : ''}</p></header>
+      <div class="sheet-grid">
+        <section class="wide"><h2>Why now</h2>${why}</section>
+        <section><h2>Key date</h2>${c.next_key_date ? `<p class="big">${fmtDate(c.next_key_date)}</p><p>${esc(c.next_key_date_type || 'Key date')}${c.days_to_next_key_date != null ? ` · ${c.days_to_next_key_date} days after the data date` : ''}</p>` : `<p class="muted">${NO_DATA}</p>`}</section>
+        <section><h2>With us today</h2><p>Products: <b>${esc(d ? (d.has_products === 'none' ? 'none' : d.has_products) : 'not recorded')}</b></p><p>Transfer signal: <b>${esc(lab(c.transfer_status) || 'none')}</b></p><p class="muted">Transferable value ${money(c.value)}, context only, never used to rank.</p></section>
+        <section><h2>Talking points</h2>${ideas}</section>
+        <section><h2>Keep in mind</h2><ul class="rules">${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></section>
+        <section><h2>Last contact</h2>${lastCall ? `<p><b>${esc(lastCall.label)}</b> · ${fmtTime(lastCall.ts)}${lastCall.note ? `<br>${esc(lastCall.note)}` : ''}</p>` : ''}${lastIn ? `<p>Client wrote ${fmtTime(lastIn.ts)}: <q>${esc(String(lastIn.body).slice(0, 220))}</q></p>` : ''}${lastOut ? `<p class="muted">We last wrote ${fmtTime(lastOut.ts)}.</p>` : ''}${!lastCall && !lastIn && !lastOut ? '<p class="muted">No contact recorded.</p>' : ''}</section>
+        <section><h2>Open follow-up</h2>${f ? `<p><b>${fmtDate(f.date)}</b> · ${dueLabel(dueIn(f.date))}${f.note ? `<br>${esc(f.note)}` : ''}</p>` : '<p class="muted">None.</p>'}</section>
+        <section><h2>Your notes</h2>${w.notes.length ? `<ul>${w.notes.slice(0, 3).map((n) => `<li>${esc(n.text)} <small class="muted">${fmtShort(n.ts)}</small></li>`).join('')}</ul>` : '<p class="muted">None yet.</p>'}</section>
+        <section class="wide"><h2>Recent activity</h2>${timeline(trail.entries.slice(0, 4))}</section>
+        <section class="wide lines"><h2>Notes from this call</h2><div class="ruled" aria-hidden="true"></div></section>
+      </div>
+      <footer>NorthGate · synthetic class data · not financial advice · printed ${fmtDate(isoDay())}</footer>
+    </article></div>`, () => {
+    view.querySelector('#prep-print').addEventListener('click', () => window.print());
+    view.querySelector('#prep-log').addEventListener('click', (e) => { e.preventDefault(); location.hash = '#client/' + id; setTimeout(() => view.querySelector('#work')?.scrollIntoView({ block: 'start' }), 350); });
   });
 }
 
@@ -405,7 +597,7 @@ function draftPanel(c, ro) {
   if (ro) actions = '<p class="muted" data-mt="10">Read-only. Only the assigned manager can approve, edit or reject.</p>';
   else if (done) actions = `<div class="notice ok" data-mt="10">${esc(lab(status))}.${status === 'sent_simulated' ? ' n8n is in demo mode, so nothing left the server.' : ''}</div>`;
   else if (status === 'approved_pending_send') actions = `<div class="undo" id="undo" data-mt="10"><div class="row"><span id="undo-left">Sending…</span><button class="btn" type="button" data-act="undo">Undo</button></div><span class="track"><span class="fill" id="undo-bar"></span></span></div>`;
-  else if (phone) actions = `<div class="decide"><div class="row"><button class="btn btn-primary" type="button" data-act="log-call">Log call done</button><button class="btn btn-stop" type="button" data-act="escalate">Escalate</button></div><p class="muted">Phone clients get a call script, never an email.</p></div>`;
+  else if (phone) actions = `<div class="decide"><div class="row"><a class="btn btn-primary" href="#work" data-jump-work>Log the call</a><a class="btn" href="#prep/${esc(c.client_id)}">Call prep sheet</a><button class="btn btn-stop" type="button" data-act="escalate">Escalate</button></div><p class="muted">Phone clients get a call script, never an email.</p></div>`;
   else actions = `<div class="decide"><label class="tick"><input type="checkbox" id="read"> I have read this reply</label>
       <div class="row"><button class="btn btn-primary" type="button" data-act="approve" disabled>Approve and send</button><button class="btn" type="button" data-act="edit">Edit</button><button class="btn" type="button" data-act="reject">Reject</button><button class="btn btn-stop" type="button" data-act="escalate">Escalate</button></div>
       <p class="muted">After approval there is an 8-second undo. ${N8N === 'live' ? 'n8n re-checks the text and records the decision; it has no email node.' : 'Delivery is simulated until n8n is connected.'}</p></div>`;
@@ -421,6 +613,7 @@ function wireDraft(c) {
   read?.addEventListener('change', () => (approveBtn.disabled = !read.checked));
   if (c.detail.approval_status === 'approved_pending_send' && c.detail.undo_until) startUndo(id, c.detail.undo_until);
   panel.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-jump-work]')) { e.preventDefault(); const w = view.querySelector('#work'); w?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); w?.querySelector('input[name="outcome"]')?.focus({ preventScroll: true }); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     try {
@@ -492,7 +685,7 @@ async function report(params) {
   const total = r.book_size || 1;
   const stack = r.statuses.filter((s) => s.count).map((s) => `<i class="st-${s.key}" data-w="${(s.count / total) * 100}" title="${esc(s.label)}: ${s.count}"></i>`).join('');
   const did = (k) => r.actions[k] || 0;
-  const acts = [['Drafts approved', did('Approved, undo window open') - did('Approval undone before send')], ['Drafts edited', did('Draft edited and re-checked')], ['Edits refused by the re-check', did('Edit refused by re-check')], ['Drafts rejected', did('Draft rejected')], ['Escalated to an advisor', did('Escalated to licensed advisor')], ['Calls logged', did('Call logged')], ['Wording conflicts reviewed', did('Offer wording conflict reviewed')], ['Questions to the assistant', did('Asked the assistant')], ['Messages translated', did('Translated a client message')]];
+  const acts = [['Drafts approved', did('Approved, undo window open') - did('Approval undone before send')], ['Drafts edited', did('Draft edited and re-checked')], ['Edits refused by the re-check', did('Edit refused by re-check')], ['Drafts rejected', did('Draft rejected')], ['Escalated to an advisor', did('Escalated to licensed advisor')], ['Calls logged', did('Call logged')], ['Follow-ups set', did('Follow-up set')], ['Follow-ups done', did('Follow-up done')], ['Notes added', did('Note added')], ['Wording conflicts reviewed', did('Offer wording conflict reviewed')], ['Questions to the assistant', did('Asked the assistant')], ['Messages translated', did('Translated a client message')]];
   const sig = (k) => r.signals[k] || 0;
   const html = `<div class="topline" data-rise><div><h1>Monthly report</h1><p>${monthName(month)} · ${ro ? 'all demo books' : 'your book'} · data ranked ${fmtDate(r.as_of)}. ${esc(r.note)}</p></div>
     <div class="actions no-print"><div class="field"><label for="rm-month" class="sr">Month</label><select id="rm-month">${months.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${monthName(m)}</option>`).join('')}</select></div><button class="btn" type="button" id="rp-csv">Export CSV</button><button class="btn btn-dark" type="button" id="rp-print">Print or save PDF</button></div></div>

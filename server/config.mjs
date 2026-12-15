@@ -23,6 +23,10 @@ export const config = {
   secureCookies: env('SECURE_COOKIES', 'false') === 'true',
   // Demo sign-in. In production this is replaced by the firm's managed identity provider (OIDC/SAML with MFA).
   demoPasscode: env('DEMO_PASSCODE'),
+  // Sign-in codes and follow-up reminders are emailed through the n8n "NorthGate notices" workflow,
+  // which only ever sends to one fixed demo inbox. MFA_EMAIL is that inbox (shown masked in the app).
+  // Webhook blank: codes are printed in the server console instead and reminder emails are off.
+  notify: { email: env('MFA_EMAIL'), webhookUrl: env('N8N_NOTIFY_WEBHOOK_URL'), digestHour: Number(env('DIGEST_HOUR', '8')) },
   sessionIdleMinutes: Number(env('SESSION_IDLE_MINUTES', '30')),
   sessionMaxHours: Number(env('SESSION_MAX_HOURS', '8')),
   undoSeconds: 8,

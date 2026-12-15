@@ -90,6 +90,9 @@ $('step-1').addEventListener('submit', async (e) => {
   try {
     const r = await post('/api/auth/start', { username: picked.value, passcode: pw.value });
     challenge = r.challenge;
+    $('code-where').textContent = r.delivery === 'email'
+      ? `We emailed a six-digit code to ${r.sent_to}. Check your inbox (and spam).`
+      : 'Simulated second factor: the six-digit code is printed in the server console, standing in for an authenticator app.';
     pw.value = '';
     $('who-name').textContent = picked.closest('label').querySelector('b').textContent;
     setStep(2);

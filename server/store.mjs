@@ -1,6 +1,7 @@
 // Private data access. data.json never leaves the server whole: every read goes through a scope check.
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROOT } from './config.mjs';
 
 const DATA = JSON.parse(readFileSync(path.join(ROOT, 'server/data/data.json'), 'utf8'));
@@ -22,6 +23,52 @@ const rmById = new Map(DATA.rms.map((r) => [r.rm_id, r]));
 const state = existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : { drafts: {} };
 export function draftState(id) {
   return (state.drafts[id] ||= { status: 'pending_approval', edited_body: null, reviewed_conflict: false, history: [] });
+}
+// ---------- work log: the RM's own notes, call outcomes and follow-ups ----------
+// Written by the RM, kept in their own book, never sent to an AI model.
+export const OUTCOMES = {
+  staying: 'Reached: staying with us',
+  deciding: 'Reached: still deciding',
+  moving: 'Reached: moving the shares',
+  voicemail: 'Left a voicemail',
+  no_answer: 'No answer',
+  do_not_contact: 'Asked not to be contacted',
+};
+export function workState(id) {
+  state.work ||= {};
+  return (state.work[id] ||= { notes: [], calls: [], followup: null, do_not_contact: false });
+}
+export function workView(id) {
+  const w = state.work?.[id];
+  return w ? { notes: w.notes.slice(-30).reverse(), calls: w.calls.slice(-30).reverse(), followup: w.followup, do_not_contact: w.do_not_contact }
+    : { notes: [], calls: [], followup: null, do_not_contact: false };
+}
+// Private calendar subscription links: one secret token per manager, stored server-side only.
+export function calLink(username, { create = false, rotate = false } = {}) {
+  state.cal ||= {};
+  if (rotate || (create && !state.cal[username])) state.cal[username] = { token: randomBytes(24).toString('hex'), created: new Date().toISOString(), last_fetch: null };
+  return state.cal[username] || null;
+}
+export function calUnlink(username) { if (state.cal) delete state.cal[username]; }
+export function calByToken(token) {
+  for (const [username, c] of Object.entries(state.cal || {})) if (c.token.length === token.length && timingSafeEqual(Buffer.from(c.token), Buffer.from(token))) return { username, link: c };
+  return null;
+}
+export function kv(key, value) { state.kv ||= {}; if (value !== undefined) state.kv[key] = value; return state.kv[key]; }
+
+export function today() { return new Date().toISOString().slice(0, 10); }
+export function followupsFor(user) {
+  const t = today();
+  return bookFor(user).flatMap((r) => {
+    const f = state.work?.[r.client_id]?.followup;
+    if (!f) return [];
+    const due_in = Math.round((Date.parse(f.date) - Date.parse(t)) / 86400000);
+    return [{ client_id: r.client_id, name: r.name, rm_id: r.rm_id, date: f.date, note: f.note, set_by: f.by, due_in, channel: r.channel, score: r.score }];
+  }).sort((a, b) => a.date.localeCompare(b.date) || b.score - a.score);
+}
+export function lastCallIn(id, month) {
+  const calls = state.work?.[id]?.calls || [];
+  return [...calls].reverse().find((c) => c.ts.startsWith(month)) || null;
 }
 export function saveState() {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 1));
@@ -135,12 +182,13 @@ export function clientFor(user, id) {
   const rm = rmIdsFor(user).map((x) => rmById.get(x)).find((r) => r.book.some((b) => b[0] === id));
   const row = bookRow(rm.book.find((b) => b[0] === id), rm);
   const c = clientById.get(id);
-  if (!c) return { ...row, detail: null, note: NO_DATA };
+  if (!c) return { ...row, work: workView(id), detail: null, note: NO_DATA };
   const st = draftState(id);
   const locked = c.queue !== 'Email queue' || st.status === 'escalated';
   const transferring = (c.reasons || []).some((r) => r.field === 'A_planning_transfer');
   return {
     ...row,
+    work: workView(id),
     detail: {
       rank: c.rank, score: c.score, A: c.A_points, B: c.B_points, C: c.C_points,
       reasons: c.reasons, evidence: c.evidence, messages: c.messages,
@@ -198,8 +246,10 @@ export const MONTHLY_STATUS = {
   out: { label: 'Not contactable here', next: () => 'No outreach' },
   quiet: { label: 'Quiet', next: () => 'No action' },
 };
-export function monthlyStatus(r) {
+export function monthlyStatus(r, month = null) {
   const o = r.outreach_status;
+  if (state.work?.[r.client_id]?.do_not_contact) return 'out';
+  if (month && lastCallIn(r.client_id, month) && !/Licensed advisor|Human first/.test(r.queue)) return 'contacted';
   if (r.on_today_list) {
     if (CONTACTED.includes(o)) return 'contacted';
     if (o === 'rejected') return 'rejected';
@@ -220,12 +270,15 @@ export function report(user, month) {
   const lastFor = new Map();
   for (const e of entries) if (e.client_id) lastFor.set(e.client_id, e);
   const rows = book.map((r) => {
-    const status = monthlyStatus(r);
+    const status = monthlyStatus(r, month);
     const last = lastFor.get(r.client_id);
+    const f = state.work?.[r.client_id]?.followup;
     return {
       client_id: r.client_id, name: r.name, rm_id: r.rm_id, score: r.score, channel: r.channel, queue: r.queue,
       transfer_status: r.transfer_status, next_key_date: r.next_key_date, days_to_next_key_date: r.days_to_next_key_date,
-      status, status_label: MONTHLY_STATUS[status].label, next_step: MONTHLY_STATUS[status].next(r),
+      status, status_label: MONTHLY_STATUS[status].label,
+      next_step: f ? `Follow up ${f.date}${f.note ? `: ${f.note}` : ''}` : MONTHLY_STATUS[status].next(r),
+      followup: f ? f.date : null,
       last_action: last ? { ts: last.ts, action: last.action, actor: last.actor } : null,
     };
   });

@@ -117,6 +117,56 @@ async function finishSend(user, id, body) {
   store.saveState();
 }
 
+// ---------------- calendar and reminders ----------------
+const hostOf = (req) => String(req.headers.host || 'localhost').replace(/[^\w.:-]/g, '') || 'localhost';
+function calView(link, req) {
+  const url = `http://${hostOf(req)}/api/calendar/feed/${link.token}.ics`;
+  return { url, webcal: url.replace(/^http/, 'webcal'), created: link.created, last_fetch: link.last_fetch };
+}
+// One calendar for a manager: open follow-ups (reminder 9:00 that day) and key dates in the next 120 days
+// (reminder 9:00 the day before). Client IDs only: no names or notes leave NorthGate in a calendar.
+function icsFor(user, req) {
+  const host = hostOf(req);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const day = (d) => d.replace(/-/g, '');
+  const next = (d) => new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+  const esc = (t) => String(t).replace(/[\;,]/g, (m) => '\\' + m).replace(/\r?\n/g, ' ');
+  const ev = [];
+  for (const f of store.followupsFor(user)) ev.push({ id: f.client_id, uid: `fu-${f.client_id}`, date: f.date, title: `NorthGate follow-up · ${f.client_id}`, alarm: 'PT9H', remind: `Follow up with ${f.client_id} today` });
+  const t = store.today();
+  for (const r of store.bookFor(user)) {
+    if (!r.next_key_date || r.next_key_date < t || r.days_to_next_key_date > 120) continue;
+    ev.push({ id: r.client_id, uid: `kd-${r.client_id}-${r.next_key_date}`, date: r.next_key_date, title: `NorthGate key date · ${r.client_id}`, alarm: '-PT15H', remind: `Key date tomorrow for ${r.client_id}` });
+  }
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NorthGate class prototype//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:NorthGate', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  for (const e of ev) lines.push('BEGIN:VEVENT', `UID:${e.uid}@northgate.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.date)}`, `DTEND;VALUE=DATE:${next(e.date)}`, `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc('Open the client in NorthGate. Names are left out of calendars on purpose. Synthetic class data.')}`, `URL:http://${host}/app/#client/${e.id}`, 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.remind)}`, `TRIGGER;RELATED=START:${e.alarm}`, 'END:VALARM', 'END:VEVENT');
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+// Digest lines: overdue and due follow-ups plus key dates within `days`. Client IDs only.
+function digestLines(user, days) {
+  const lines = [];
+  for (const f of store.followupsFor(user)) if (f.due_in <= days) lines.push(`${f.client_id} · follow-up ${f.due_in < 0 ? `${-f.due_in} days overdue` : f.due_in === 0 ? 'today' : `in ${f.due_in} days (${f.date})`}`);
+  const t = store.today();
+  for (const r of store.bookFor(user)) if (r.next_key_date && r.next_key_date >= t && (Date.parse(r.next_key_date) - Date.parse(t)) / 86400000 <= days) lines.push(`${r.client_id} · key date ${r.next_key_date}`);
+  return lines;
+}
+const digestSent = new Map();
+// Morning digest: once a day after DIGEST_HOUR, for each manager with something due today or overdue.
+async function morningDigest() {
+  if (!config.notify.webhookUrl || new Date().getHours() < config.notify.digestHour) return;
+  const t = store.today();
+  if (store.kv('digest_day') === t) return;
+  store.kv('digest_day', t); store.saveState();
+  for (const u of USERS.filter((x) => x.role === 'manager')) {
+    const lines = digestLines(u, 0);
+    if (!lines.length) continue;
+    try { await n8n.sendNotice({ kind: 'digest', lines }); store.log(u, 'Morning reminder email sent', { detail: `${lines.length} lines, client IDs only` }); }
+    catch (e) { console.log(`[reminders] morning email for ${u.username} failed (${e.code || e.message})`); }
+  }
+}
+setInterval(() => morningDigest().catch(() => {}), 5 * 60e3).unref();
+
 // ---------------- API ----------------
 async function api(req, res, url, session) {
   const p = url.pathname;
@@ -135,9 +185,20 @@ async function api(req, res, url, session) {
     const cid = randomBytes(16).toString('hex');
     const code = String(randomInt(0, 1e6)).padStart(6, '0');
     challenges.set(cid, { username: u.username, code, expires: Date.now() + 5 * 60e3, tries: 0 });
-    // Simulated second factor: the code is printed in the server console, standing in for an authenticator app.
+    // Second factor: emailed through n8n when MFA_EMAIL and N8N_MFA_WEBHOOK_URL are set,
+    // otherwise printed in the server console (simulated, standing in for an authenticator app).
+    if (config.notify.webhookUrl) {
+      try {
+        await n8n.sendNotice({ kind: 'mfa', name: u.name, code });
+        const to = config.notify.email ? n8n.maskEmail(config.notify.email) : 'the demo inbox';
+        console.log(`[MFA] one-time code for ${u.username} emailed to ${to}`);
+        return send(res, 200, { challenge: cid, delivery: 'email', sent_to: to });
+      } catch (e) {
+        console.log(`[MFA] email through n8n failed (${e.code || e.message}); falling back to the console`);
+      }
+    }
     console.log(`[MFA simulated] one-time code for ${u.username}: ${code} (valid 5 minutes)`);
-    return send(res, 200, { challenge: cid, mfa: 'simulated: code printed in the server console' });
+    return send(res, 200, { challenge: cid, delivery: 'console', mfa: 'simulated: code printed in the server console' });
   }
   if (p === '/api/auth/verify' && method === 'POST') {
     const { challenge, code } = await readJson(req);
@@ -151,6 +212,18 @@ async function api(req, res, url, session) {
     sessions.set(sid, { user: u, created: Date.now(), seen: Date.now() });
     store.log(u, 'Signed in', { detail: 'MFA (simulated)' });
     return send(res, 200, { user: publicUser(u) }, { 'Set-Cookie': cookie(sid, config.sessionMaxHours * 3600) });
+  }
+
+  // Calendar subscription feed: no session (calendar apps cannot sign in); the 48-character secret in the
+  // address is the key. Client IDs only. Turning the link off or making a new one kills the old address.
+  const mFeed = p.match(/^\/api\/calendar\/feed\/([a-f0-9]{48})\.ics$/);
+  if (mFeed && method === 'GET') {
+    const hit = store.calByToken(mFeed[1]);
+    const owner = hit && userByName.get(hit.username);
+    if (!owner || owner.role !== 'manager') return send(res, 404, { error: 'Not found.' });
+    hit.link.last_fetch = new Date().toISOString(); store.saveState();
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(icsFor(owner, req));
   }
 
   if (!session) return send(res, 401, { error: 'Your session ended. Sign in again.' });
@@ -260,6 +333,114 @@ async function api(req, res, url, session) {
     const month = url.searchParams.get('month') || new Date().toISOString().slice(0, 7);
     if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) return send(res, 400, { error: 'Month must look like 2026-12.' });
     return send(res, 200, store.report(user, month));
+  }
+
+  // ---- work log: follow-ups, calendar, notes, calls (managers write their own book; auditors read) ----
+  if (p === '/api/followups' && method === 'GET') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    const link = user.role === 'manager' ? store.calLink(user.username) : null;
+    return send(res, 200, { today: store.today(), followups: store.followupsFor(user), email_to: config.notify.webhookUrl && user.role === 'manager' ? (config.notify.email ? n8n.maskEmail(config.notify.email) : 'the demo inbox') : null, calendar: link ? calView(link, req) : null, digest_hour: config.notify.digestHour });
+  }
+  if (p === '/api/calendar.ics' && method === 'GET') {
+    if (user.role !== 'manager') return deny(res);
+    const ics = icsFor(user, req);
+    store.log(user, 'Calendar file exported', { detail: `${(ics.match(/BEGIN:VEVENT/g) || []).length} events, client IDs only` });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="northgate.ics"', 'Cache-Control': 'no-store' });
+    return res.end(ics);
+  }
+  if (p === '/api/calendar/link' && (method === 'GET' || method === 'POST')) {
+    if (user.role !== 'manager') return deny(res);
+    const body = method === 'POST' ? await readJson(req) : {};
+    if (method === 'POST' && body.action === 'off') {
+      store.calUnlink(user.username); store.saveState();
+      store.log(user, 'Calendar link turned off');
+      return send(res, 200, { ok: true, link: null, message: 'Calendar link turned off. Calendars using it stop updating.' });
+    }
+    const had = store.calLink(user.username);
+    const link = method === 'POST' ? store.calLink(user.username, { create: true, rotate: body.action === 'new' }) : had;
+    if (method === 'POST') { store.saveState(); store.log(user, had && body.action !== 'new' ? 'Calendar link opened' : had ? 'Calendar link replaced' : 'Calendar link created', { detail: 'client IDs only' }); }
+    return send(res, 200, { ok: true, link: link ? calView(link, req) : null });
+  }
+  if (p === '/api/reminders/email' && method === 'POST') {
+    if (user.role !== 'manager') return deny(res);
+    if (!config.notify.webhookUrl) return send(res, 503, { error: 'Email reminders are off. Set N8N_NOTIFY_WEBHOOK_URL in .env.' });
+    const last = digestSent.get(user.username) || 0;
+    if (Date.now() - last < 60e3) return send(res, 429, { error: 'Already sent. Wait a minute.' });
+    const lines = digestLines(user, 7);
+    if (!lines.length) return send(res, 200, { ok: true, message: 'Nothing due in the next 7 days, so no email was sent.' });
+    digestSent.set(user.username, Date.now());
+    try {
+      await n8n.sendNotice({ kind: 'digest', lines });
+      store.log(user, 'Reminder email sent', { detail: `${lines.length} lines, client IDs only` });
+      return send(res, 200, { ok: true, message: `Emailed ${lines.length} reminder${lines.length === 1 ? '' : 's'} to ${config.notify.email ? n8n.maskEmail(config.notify.email) : 'the demo inbox'}.` });
+    } catch (e) {
+      digestSent.delete(user.username);
+      return send(res, 502, { error: `n8n could not send it (${e.code || 'error'}). In n8n, connect Gmail in "NorthGate notices" and publish it.` });
+    }
+  }
+  const mWork = p.match(/^\/api\/clients\/(C\d{6})\/(note|followup|followup-done|call|contact-ok)$/);
+  if (mWork && method === 'POST') {
+    if (user.role !== 'manager') return deny(res, 'Only the assigned manager can update this client.');
+    const [, id, action] = mWork;
+    const c = store.clientFor(user, id);
+    if (!c) return send(res, 404, { error: 'No client with that ID in your book.' });
+    const body = await readJson(req);
+    const w = store.workState(id);
+    const now = new Date().toISOString();
+    const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, max);
+    const dateOk = (d) => {
+      if (!/^20\d\d-\d\d-\d\d$/.test(d) || Number.isNaN(Date.parse(d))) return 'Pick a date like 2026-12-20.';
+      const days = (Date.parse(d) - Date.parse(store.today())) / 86400000;
+      if (days < 0) return 'The follow-up date is in the past.';
+      if (days > 366) return 'Pick a date within a year.';
+      return null;
+    };
+    const ok = (message) => { store.saveState(); return send(res, 200, { ok: true, message, work: store.workView(id) }); };
+    const setFollowup = (date, note) => { w.followup = { date, note: clean(note, 160), by: user.name, ts: now }; };
+
+    if (action === 'note') {
+      const text = clean(body.text, 600);
+      if (!text) return send(res, 400, { error: 'Write the note first.' });
+      w.notes.push({ ts: now, by: user.name, text });
+      store.log(user, 'Note added', { client_id: id, detail: `${text.length} characters (note text stays on the client)` });
+      return ok('Note saved.');
+    }
+    if (action === 'followup') {
+      if (!body.date) { w.followup = null; store.log(user, 'Follow-up cleared', { client_id: id }); return ok('Follow-up cleared.'); }
+      if (w.do_not_contact) return send(res, 409, { error: 'This client asked not to be contacted.' });
+      const bad = dateOk(String(body.date)); if (bad) return send(res, 400, { error: bad });
+      setFollowup(String(body.date), body.note);
+      store.log(user, 'Follow-up set', { client_id: id, detail: String(body.date) });
+      return ok(`Follow-up set for ${body.date}.`);
+    }
+    if (action === 'followup-done') {
+      if (!w.followup) return send(res, 409, { error: 'There is no open follow-up.' });
+      store.log(user, 'Follow-up done', { client_id: id, detail: w.followup.date });
+      w.followup = null;
+      return ok('Follow-up marked done.');
+    }
+    if (action === 'contact-ok') {
+      const why = clean(body.note, 160);
+      if (!why) return send(res, 400, { error: 'Say why contact is allowed again (for example, the client called in).' });
+      w.do_not_contact = false;
+      store.log(user, 'Contact allowed again', { client_id: id, detail: why });
+      return ok('Contact allowed again.');
+    }
+    // action === 'call'
+    if (/Licensed advisor|Human first/.test(c.queue)) return send(res, 409, { error: 'A licensed advisor or a person handles this client. Log the call there.' });
+    if (w.do_not_contact) return send(res, 409, { error: 'This client asked not to be contacted.' });
+    const outcome = String(body.outcome || '');
+    if (!store.OUTCOMES[outcome]) return send(res, 400, { error: 'Pick how the call went.' });
+    const note = clean(body.note, 400);
+    if (body.followup_date && outcome !== 'do_not_contact') { const bad = dateOk(String(body.followup_date)); if (bad) return send(res, 400, { error: bad }); }
+    w.calls.push({ ts: now, by: user.name, outcome, label: store.OUTCOMES[outcome], note });
+    if (outcome === 'do_not_contact') { w.do_not_contact = true; w.followup = null; }
+    else if (body.followup_date) setFollowup(String(body.followup_date), body.followup_note || '');
+    else if (w.followup && ['staying', 'moving'].includes(outcome)) w.followup = null;
+    // A phone client on this month's list now counts as called.
+    if (c.detail && !c.detail.locked && c.channel === 'phone') store.draftState(id).status = 'call_logged';
+    store.log(user, 'Call logged', { client_id: id, detail: store.OUTCOMES[outcome] + (w.followup ? ` · follow-up ${w.followup.date}` : '') });
+    return ok(`Call logged: ${store.OUTCOMES[outcome]}.`);
   }
 
   // ---- decisions (managers only, own book only) ----

@@ -18,7 +18,7 @@ function start(port, extraEnv = {}) {
   const varDir = mkdtempSync(path.join(tmpdir(), 'northgate-test-'));
   const child = spawn(process.execPath, ['server/server.mjs'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NORTHGATE_VAR: varDir, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', N8N_BASE_URL: '', N8N_API_KEY: '', N8N_DECISION_WEBHOOK_URL: '', N8N_WORKLIST_TABLE_ID: '', ...extraEnv },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NORTHGATE_VAR: varDir, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', N8N_BASE_URL: '', N8N_API_KEY: '', N8N_DECISION_WEBHOOK_URL: '', N8N_WORKLIST_TABLE_ID: '', MFA_EMAIL: '', N8N_NOTIFY_WEBHOOK_URL: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const codes = new Map();
@@ -306,6 +306,66 @@ await test('X9', 'Cases carry the data date', 'Cases return the as-of date so da
   const r = await req(srv, 'GET', '/api/cases', { cookie: pablo });
   must(r.status === 200 && /^\d{4}-\d{2}-\d{2}/.test(r.json.as_of || '') && r.json.cases.length, JSON.stringify(r.json).slice(0, 80));
   return `as_of ${r.json.as_of}, ${r.json.cases.length} cases`;
+});
+
+await test('X10', 'Follow-ups and logged calls', 'A logged call with a follow-up shows on the follow-up list and makes the client contacted in the report; a bad or past date is refused', async () => {
+  const rows = (await req(srv, 'GET', '/api/clients', { cookie: pablo })).json.rows.filter((r) => !/Licensed advisor|Human first/.test(r.queue));
+  const [a, b] = rows.filter((r) => r.client_id !== 'C114296');
+  const soon = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const call = await req(srv, 'POST', `/api/clients/${a.client_id}/call`, { cookie: pablo, body: { outcome: 'deciding', note: 'Wants to compare fees.', followup_date: soon } });
+  must(call.status === 200, `call gave ${call.status} ${call.text}`);
+  must(call.json.work.calls[0].outcome === 'deciding' && call.json.work.followup?.date === soon, 'call or follow-up not stored');
+  const fl = await req(srv, 'GET', '/api/followups', { cookie: pablo });
+  must(fl.json.followups.some((f) => f.client_id === a.client_id && f.date === soon && f.due_in === 3), 'follow-up missing from the list');
+  const month = new Date().toISOString().slice(0, 7);
+  const rep = await req(srv, 'GET', `/api/report?month=${month}`, { cookie: pablo });
+  must(rep.json.rows.find((x) => x.client_id === a.client_id)?.status === 'contacted', 'logged call not counted as contacted');
+  must((await req(srv, 'POST', `/api/clients/${b.client_id}/followup`, { cookie: pablo, body: { date: '2020-01-01' } })).status === 400, 'past date accepted');
+  must((await req(srv, 'POST', `/api/clients/${b.client_id}/followup`, { cookie: pablo, body: { date: 'soon' } })).status === 400, 'bad date accepted');
+  must((await req(srv, 'POST', `/api/clients/${b.client_id}/call`, { cookie: pablo, body: { outcome: 'great' } })).status === 400, 'unknown outcome accepted');
+  return `${a.client_id}: call logged, follow-up ${soon} listed, report says contacted; past, bad date and unknown outcome refused`;
+});
+await test('X11', 'Do not contact and work-log permissions', 'Do-not-contact blocks calls and follow-ups and reports the client as out; other managers get 404, auditors 403', async () => {
+  const rows = (await req(srv, 'GET', '/api/clients', { cookie: pablo })).json.rows.filter((r) => !/Licensed advisor|Human first/.test(r.queue));
+  const c = rows[rows.length - 1].client_id;
+  must((await req(srv, 'POST', `/api/clients/${c}/call`, { cookie: pablo, body: { outcome: 'do_not_contact' } })).status === 200, 'dnc call refused');
+  must((await req(srv, 'POST', `/api/clients/${c}/call`, { cookie: pablo, body: { outcome: 'deciding' } })).status === 409, 'call allowed after do-not-contact');
+  must((await req(srv, 'POST', `/api/clients/${c}/followup`, { cookie: pablo, body: { date: new Date(Date.now() + 86400000).toISOString().slice(0, 10) } })).status === 409, 'follow-up allowed after do-not-contact');
+  const rep = await req(srv, 'GET', `/api/report?month=${new Date().toISOString().slice(0, 7)}`, { cookie: pablo });
+  must(rep.json.rows.find((x) => x.client_id === c)?.status === 'out', 'do-not-contact client not out');
+  must((await req(srv, 'POST', `/api/clients/${c}/note`, { cookie: jun, body: { text: 'x' } })).status === 404, "other manager wrote a note");
+  must((await req(srv, 'POST', `/api/clients/${c}/note`, { cookie: auditor, body: { text: 'x' } })).status === 403, 'auditor wrote a note');
+  const note = await req(srv, 'POST', `/api/clients/${c}/note`, { cookie: pablo, body: { text: 'Called in to say no more calls.' } });
+  must(note.status === 200 && note.json.work.notes[0].text.startsWith('Called in'), 'note not saved');
+  const log = await req(srv, 'GET', `/api/audit?client=${c}`, { cookie: pablo });
+  must(!JSON.stringify(log.json).includes('no more calls'), 'note text leaked into the audit log');
+  return `${c}: call and follow-up 409 after do-not-contact, report "out"; other manager 404, auditor 403; note text kept out of the audit log`;
+});
+await test('X12', 'Calendar: IDs only, private link', 'The calendar has follow-ups with a 9:00 reminder and no client names; the subscription link works without a session and stops working when replaced or turned off', async () => {
+  const names = (await req(srv, 'GET', '/api/clients', { cookie: pablo })).json.rows.map((r) => r.name);
+  const file = await req(srv, 'GET', '/api/calendar.ics', { cookie: pablo });
+  must(file.status === 200 && file.text.includes('BEGIN:VCALENDAR') && file.text.includes('TRIGGER;RELATED=START:PT9H'), 'calendar or reminder missing');
+  must(!names.some((n) => file.text.includes(n)), 'a client name is in the calendar');
+  must((await req(srv, 'GET', '/api/calendar.ics', { cookie: auditor })).status === 403, 'auditor exported a calendar');
+  const link = (await req(srv, 'POST', '/api/calendar/link', { cookie: pablo, body: {} })).json.link;
+  const feedPath = new URL(link.url).pathname;
+  const feed = await req(srv, 'GET', feedPath, {});
+  must(feed.status === 200 && feed.text.includes('NorthGate follow-up'), `feed gave ${feed.status}`);
+  const again = (await req(srv, 'POST', '/api/calendar/link', { cookie: pablo, body: { action: 'new' } })).json.link;
+  must(again.url !== link.url && (await req(srv, 'GET', feedPath, {})).status === 404, 'old link still works after replacing');
+  must((await req(srv, 'POST', '/api/calendar/link', { cookie: pablo, body: { action: 'off' } })).status === 200, 'turn off failed');
+  must((await req(srv, 'GET', new URL(again.url).pathname, {})).status === 404, 'link works after turning off');
+  must((await req(srv, 'GET', '/api/calendar/feed/' + 'a'.repeat(48) + '.ics', {})).status === 404, 'guessed link accepted');
+  return `${(file.text.match(/BEGIN:VEVENT/g) || []).length} events, no names, 9:00 reminders; feed 200 without a session, 404 after replace and off`;
+});
+await test('X13', 'Reminder email without n8n', 'With no notices webhook, the reminder email is refused clearly and sign-in codes fall back to the console', async () => {
+  const r = await req(srv, 'POST', '/api/reminders/email', { cookie: pablo });
+  must(r.status === 503 && /N8N_NOTIFY_WEBHOOK_URL/.test(r.json.error), `gave ${r.status}`);
+  const fl = await req(srv, 'GET', '/api/followups', { cookie: pablo });
+  must(fl.json.email_to === null, 'email shown as on');
+  const st = await req(srv, 'POST', '/api/auth/start', { body: { username: 'nikhil.bailey', passcode: config.demoPasscode } });
+  must(st.status === 200 && st.json.delivery === 'console', `delivery ${st.json?.delivery}`);
+  return 'reminder email 503 with setup hint; code delivery "console"';
 });
 
 // ---------------- report ----------------

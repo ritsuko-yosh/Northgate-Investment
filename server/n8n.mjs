@@ -26,6 +26,19 @@ async function call(url, init = {}) {
   }
 }
 
+// Notices through the n8n "NorthGate notices" workflow: kind 'mfa' (a six-digit code) or 'digest'
+// (follow-up lines with client IDs only). n8n writes the email and sends it to the demo inbox only.
+export async function sendNotice(notice) {
+  const payload = JSON.stringify({ ...notice, sent_at: new Date().toISOString() });
+  const headers = { 'content-type': 'application/json' };
+  if (config.n8n.webhookSecret) {
+    headers['X-NorthGate-Key'] = config.n8n.webhookSecret;
+    headers['X-NorthGate-Signature'] = createHmac('sha256', config.n8n.webhookSecret).update(payload).digest('hex');
+  }
+  return call(config.notify.webhookUrl, { method: 'POST', headers, body: payload });
+}
+export const maskEmail = (e) => String(e).replace(/^(.)(.*)(@.*)$/, (m, a, b, c) => a + '•'.repeat(Math.min(6, b.length)) + c);
+
 const apiHeaders = () => ({ 'X-N8N-API-KEY': config.n8n.apiKey, accept: 'application/json' });
 
 // Public API: GET /api/v1/data-tables/{id}/rows. Shape differs across n8n versions, so accept both.
