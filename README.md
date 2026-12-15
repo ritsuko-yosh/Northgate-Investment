@@ -76,6 +76,25 @@ type the six-digit code. It is emailed to the demo inbox when the n8n notices wo
 | rowan.ellis | Auditor | Every demo book, read-only |
 | casey.morgan | Admin | Integrations and model comparison, no client data |
 
+## Put it online (Render)
+
+The repo includes [`render.yaml`](render.yaml), a Render Blueprint for the whole app on Render's free plan.
+
+1. Sign in at https://render.com with GitHub and allow it to see this repository.
+2. **New > Blueprint**, pick this repository, and confirm.
+3. When Render asks for `DEMO_PASSCODE`, enter a long passcode of your own. Add AI keys later under the
+   service's **Environment** tab if you want them.
+4. When the deploy finishes, the address is shown at the top of the service page
+   (`https://northgate-....onrender.com`).
+
+Things to know about the free plan:
+
+- **Sign-in codes:** with no n8n notice webhook, the six-digit code is printed in the server log. Open
+  the service's **Logs** tab to read it, or set `MFA_EMAIL` and `N8N_NOTIFY_WEBHOOK_URL` to email it.
+- **Sleeps when idle:** after 15 minutes without visits the first page load takes about a minute.
+- **State resets:** drafts, work log and audit history are kept on the server's disk, which is cleared on
+  every deploy and restart. The synthetic data itself never changes.
+
 ## Email codes and reminders (n8n)
 
 The workflow **NorthGate notices** in n8n receives a webhook from the server and sends one of two
@@ -105,6 +124,7 @@ All are read on the server. None reaches the browser, the logs or the model's co
 |---|---|---|
 | `PORT`, `HOST` | 8080, 127.0.0.1 | Where the server listens. |
 | `SECURE_COOKIES` | false | Set true behind HTTPS. |
+| `TRUST_PROXY` | false | Set true behind a hosting proxy (Render), so the sign-in rate limit is per visitor (from `X-Forwarded-For`). |
 | `DEMO_PASSCODE` | (required) | Demo sign-in passcode. |
 | `SESSION_IDLE_MINUTES`, `SESSION_MAX_HOURS` | 30, 8 | Session expiry. |
 | `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_WORKLIST_TABLE_ID`, `N8N_AUDIT_TABLE_ID`, `N8N_DECISION_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET` | see `.env.example` | n8n connection. Blank key = demo mode. |

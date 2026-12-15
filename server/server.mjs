@@ -27,6 +27,10 @@ function rateLimited(ip) {
   attempts.set(ip, list);
   return list.length > 20;
 }
+function clientIp(req) {
+  const fwd = config.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket.remoteAddress;
+}
 function sameSecret(a, b) {
   const ha = createHash('sha256').update(String(a)).digest();
   const hb = createHash('sha256').update(String(b)).digest();
@@ -177,7 +181,7 @@ async function api(req, res, url, session) {
 
   // ---- sign-in (no session yet) ----
   if (p === '/api/auth/start' && method === 'POST') {
-    if (rateLimited(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
+    if (rateLimited(clientIp(req))) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
     if (!config.demoPasscode) return send(res, 503, { error: 'Sign-in is not configured. Set DEMO_PASSCODE on the server.' });
     const { username, passcode } = await readJson(req);
     const u = userByName.get(String(username || ''));
