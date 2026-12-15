@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" role="img" aria-labelledby="t">
+  <title id="t">An emerald dollar sign</title>
+  <g fill="none" stroke-linecap="round">
+    <path d="M200 40 V480" stroke="#103C2D" stroke-width="34"/>
+    <path d="M300 150 C 290 95 245 80 200 80 C 140 80 100 112 100 160 C 100 280 305 230 305 352 C 305 410 258 440 200 440 C 140 440 100 410 92 362" stroke="#103C2D" stroke-width="74"/>
+    <path d="M200 40 V480" stroke="#2E7D4F" stroke-width="22"/>
+    <path d="M300 150 C 290 95 245 80 200 80 C 140 80 100 112 100 160 C 100 280 305 230 305 352 C 305 410 258 440 200 440 C 140 440 100 410 92 362" stroke="#2E7D4F" stroke-width="60"/>
+    <path d="M286 140 C 272 104 240 96 204 96 C 152 96 120 120 118 158" stroke="#8CCB9B" stroke-width="10" opacity=".85"/>
+    <path d="M286 340 C 288 372 270 398 240 410" stroke="#47AD79" stroke-width="10" opacity=".9"/>
+    <path d="M206 54 V120" stroke="#B5DB8A" stroke-width="5" opacity=".8"/>
+  </g>
+  <circle cx="128" cy="470" r="9" fill="#47AD79"/>
+  <circle cx="272" cy="496" r="6" fill="#8CCB9B"/>
+  <circle cx="232" cy="506" r="4" fill="#47AD79"/>
+</svg>

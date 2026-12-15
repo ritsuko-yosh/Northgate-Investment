@@ -1,0 +1,337 @@
+// NorthGate server: static site + signed-in API. Zero dependencies (Node 20+).
+import http from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { randomBytes, randomInt, timingSafeEqual, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { config, ROOT } from './config.mjs';
+import * as store from './store.mjs';
+import * as n8n from './n8n.mjs';
+import { recheck } from './recheck.mjs';
+
+const PUBLIC = path.join(ROOT, 'public');
+const USERS = JSON.parse(readFileSync(path.join(ROOT, 'server/users.json'), 'utf8')).users;
+const userByName = new Map(USERS.map((u) => [u.username, u]));
+
+// ---------------- sessions, sign-in, MFA ----------------
+const sessions = new Map(); // id -> { user, created, seen }
+const challenges = new Map(); // id -> { username, code, expires, tries }
+const attempts = new Map(); // ip -> [timestamps]
+
+function rateLimited(ip) {
+  const now = Date.now();
+  const list = (attempts.get(ip) || []).filter((t) => now - t < 10 * 60e3);
+  list.push(now);
+  attempts.set(ip, list);
+  return list.length > 20;
+}
+function sameSecret(a, b) {
+  const ha = createHash('sha256').update(String(a)).digest();
+  const hb = createHash('sha256').update(String(b)).digest();
+  return timingSafeEqual(ha, hb);
+}
+function getSession(req) {
+  const id = (req.headers.cookie || '').split(/;\s*/).map((c) => c.split('=')).find(([k]) => k === 'ng_session')?.[1];
+  const s = id && sessions.get(id);
+  if (!s) return null;
+  const now = Date.now();
+  if (now - s.seen > config.sessionIdleMinutes * 60e3 || now - s.created > config.sessionMaxHours * 3600e3) {
+    sessions.delete(id);
+    return null;
+  }
+  s.seen = now;
+  return { id, ...s };
+}
+function cookie(id, maxAge) {
+  return `ng_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${config.secureCookies ? '; Secure' : ''}`;
+}
+function publicUser(u) {
+  const { username, name, role, rm_id = null, photo = null } = u;
+  return { username, name, role, rm_id, photo };
+}
+
+// ---------------- helpers ----------------
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+function send(res, code, body, headers = {}) {
+  const isObj = typeof body === 'object' && !Buffer.isBuffer(body);
+  res.writeHead(code, { ...SECURITY_HEADERS, 'Cache-Control': 'no-store', ...(isObj ? { 'Content-Type': 'application/json; charset=utf-8' } : {}), ...headers });
+  res.end(isObj ? JSON.stringify(body) : body);
+}
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > 64 * 1024) throw Object.assign(new Error('Body too large'), { status: 413 });
+    chunks.push(c);
+  }
+  try { return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
+}
+const deny = (res, msg = 'You do not have access to this.') => send(res, 403, { error: msg });
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+
+async function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.normalize(path.join(PUBLIC, rel));
+  if (!file.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Not found');
+  try {
+    let f = file;
+    if ((await stat(f)).isDirectory()) f = path.join(f, 'index.html');
+    const buf = await readFile(f);
+    const ext = path.extname(f);
+    // Own code revalidates every load; vendored libraries and images can be cached.
+    const cache = /^\/(vendor|assets)\//.test(rel) ? 'public, max-age=3600' : 'no-cache';
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
+    res.end(buf);
+  } catch {
+    send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+  }
+}
+
+// ---------------- pending sends (8-second undo, server-side) ----------------
+const pending = new Map(); // client_id -> timeout
+
+async function finishSend(user, id, body) {
+  pending.delete(id);
+  const st = store.draftState(id);
+  if (st.status !== 'approved_pending_send') return;
+  try {
+    const r = await n8n.decide({ client_id: id, decision: 'approve', reviewer: user.name, body: st.edited_body ?? undefined });
+    st.status = r.status === 'approved_sent' ? 'sent_test_inbox' : r.status === 'approved_sent_simulated' ? 'sent_simulated' : r.status === 'refused_needs_redraft' ? 'refused_by_recheck' : 'n8n_' + r.status;
+    store.log(user, st.status === 'sent_simulated' ? 'Sent (simulated, delivery disabled)' : 'Decision sent to n8n', { client_id: id, detail: `result: ${r.status}` });
+  } catch (e) {
+    st.status = 'pending_approval';
+    store.log(user, 'n8n error, nothing sent', { client_id: id, detail: e.code || 'error' });
+  }
+  st.undo_until = null;
+  st.history.push({ ts: new Date().toISOString(), by: user.name, action: st.status });
+  store.saveState();
+}
+
+// ---------------- API ----------------
+async function api(req, res, url, session) {
+  const p = url.pathname;
+  const method = req.method;
+
+  // CSRF: state-changing requests must come from our own scripts (SameSite=Strict cookie + custom header).
+  if (method !== 'GET' && req.headers['x-requested-with'] !== 'northgate') return send(res, 403, { error: 'Missing request header.' });
+
+  // ---- sign-in (no session yet) ----
+  if (p === '/api/auth/start' && method === 'POST') {
+    if (rateLimited(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
+    if (!config.demoPasscode) return send(res, 503, { error: 'Sign-in is not configured. Set DEMO_PASSCODE on the server.' });
+    const { username, passcode } = await readJson(req);
+    const u = userByName.get(String(username || ''));
+    if (!u || !sameSecret(passcode, config.demoPasscode)) return send(res, 401, { error: 'That sign-in did not match.' });
+    const cid = randomBytes(16).toString('hex');
+    const code = String(randomInt(0, 1e6)).padStart(6, '0');
+    challenges.set(cid, { username: u.username, code, expires: Date.now() + 5 * 60e3, tries: 0 });
+    // Simulated second factor: the code is printed in the server console, standing in for an authenticator app.
+    console.log(`[MFA simulated] one-time code for ${u.username}: ${code} (valid 5 minutes)`);
+    return send(res, 200, { challenge: cid, mfa: 'simulated: code printed in the server console' });
+  }
+  if (p === '/api/auth/verify' && method === 'POST') {
+    const { challenge, code } = await readJson(req);
+    const ch = challenges.get(String(challenge || ''));
+    if (!ch || ch.expires < Date.now() || ch.tries >= 5) { challenges.delete(challenge); return send(res, 401, { error: 'The code expired. Start again.' }); }
+    ch.tries++;
+    if (!sameSecret(code, ch.code)) return send(res, 401, { error: 'That code did not match.' });
+    challenges.delete(challenge);
+    const sid = randomBytes(32).toString('hex');
+    const u = userByName.get(ch.username);
+    sessions.set(sid, { user: u, created: Date.now(), seen: Date.now() });
+    store.log(u, 'Signed in', { detail: 'MFA (simulated)' });
+    return send(res, 200, { user: publicUser(u) }, { 'Set-Cookie': cookie(sid, config.sessionMaxHours * 3600) });
+  }
+
+  if (!session) return send(res, 401, { error: 'Your session ended. Sign in again.' });
+  const user = session.user;
+
+  if (p === '/api/auth/signout' && method === 'POST') {
+    sessions.delete(session.id);
+    store.log(user, 'Signed out');
+    return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
+  }
+  if (p === '/api/me' && method === 'GET') {
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode } });
+  }
+
+  // Auditors are read-only everywhere.
+  if (method !== 'GET' && user.role === 'auditor') return deny(res, 'Auditors have read-only access.');
+
+  // ---- manager / auditor book ----
+  if (p === '/api/overview' && method === 'GET') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    const book = store.bookFor(user);
+    const today = book.filter((b) => b.on_today_list).sort((a, b) => b.score - a.score);
+    const queues = {};
+    for (const b of book) queues[b.queue] = (queues[b.queue] || 0) + 1;
+    const buckets = [[0, 20], [20, 40], [40, 59], [59, 70], [70, 101]].map(([lo, hi]) => ({ range: hi > 100 ? `${lo}+` : `${lo}–${hi - 1}`, count: book.filter((b) => b.score >= lo && b.score < hi).length }));
+    const deadlines = book.filter((b) => b.days_to_next_key_date != null && b.days_to_next_key_date >= 0 && b.days_to_next_key_date <= 90).sort((a, b) => a.days_to_next_key_date - b.days_to_next_key_date).slice(0, 12);
+    return send(res, 200, {
+      as_of: store.AS_OF,
+      book_size: book.length,
+      // Exposure is shown for context only. Balances are never used to rank.
+      exposure_today: today.reduce((s, b) => s + (b.value || 0), 0),
+      exposure_book: book.reduce((s, b) => s + (b.value || 0), 0),
+      today, queues, buckets, deadlines,
+      priority_window_days: 60,
+      review: {
+        drafts: today.filter((b) => b.channel === 'email' && b.outreach_status === 'pending_approval').length,
+        calls: today.filter((b) => b.channel === 'phone' && b.outreach_status === 'call_task').length,
+        conflicts: today.filter((b) => b.rule_conflict).length,
+        cases: store.casesFor(user).length,
+      },
+    });
+  }
+  if (p === '/api/clients' && method === 'GET') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    const q = (url.searchParams.get('q') || '').toLowerCase();
+    const queue = url.searchParams.get('queue');
+    let rows = store.bookFor(user);
+    if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || r.client_id.toLowerCase().includes(q));
+    if (queue) rows = rows.filter((r) => r.queue === queue);
+    return send(res, 200, { rows: rows.sort((a, b) => b.score - a.score) });
+  }
+  const mClient = p.match(/^\/api\/clients\/(C\d{6})$/);
+  if (mClient && method === 'GET') {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res);
+    const c = store.clientFor(user, mClient[1]);
+    if (!c) return send(res, 404, { error: 'No client with that ID in your book.' });
+    return send(res, 200, c);
+  }
+  if (p === '/api/cases' && method === 'GET') {
+    if (!['manager', 'auditor', 'advisor'].includes(user.role)) return deny(res);
+    return send(res, 200, { cases: store.casesFor(user) });
+  }
+  if (p === '/api/audit' && method === 'GET') {
+    return send(res, 200, { entries: store.auditFor(user) });
+  }
+
+  // ---- decisions (managers only, own book only) ----
+  const mAct = p.match(/^\/api\/drafts\/(C\d{6})\/(approve|undo|edit|reject|escalate|confirm-wording|log-call)$/);
+  if (mAct && method === 'POST') {
+    if (user.role !== 'manager') return deny(res, 'Only the assigned manager can act on a draft.');
+    const [, id, action] = mAct;
+    const c = store.clientFor(user, id);
+    if (!c || !c.detail) return send(res, 404, { error: 'No draft for that client in your book.' });
+    const raw = store.rawClient(id);
+    const st = store.draftState(id);
+    const body = await readJson(req);
+    const done = (msg, extra = {}) => { st.history.push({ ts: new Date().toISOString(), by: user.name, action }); store.saveState(); return send(res, 200, { ok: true, message: msg, client: store.clientFor(user, id), ...extra }); };
+
+    if (c.detail.locked && action !== 'escalate') return send(res, 409, { error: 'This case is locked for a licensed advisor or a person. There is no draft.' });
+
+    if (action === 'log-call') {
+      if (raw.channel !== 'phone') return send(res, 409, { error: 'This client prefers email.' });
+      st.status = 'call_logged';
+      store.log(user, 'Call logged', { client_id: id, detail: String(body.note || '').slice(0, 120) });
+      return done('Call logged.');
+    }
+    if (raw.channel === 'phone' && ['approve', 'edit'].includes(action)) return send(res, 409, { error: 'Phone clients get a call script, never an email.' });
+
+    if (action === 'confirm-wording') {
+      if (!String(body.note || '').trim()) return send(res, 400, { error: 'Say who confirmed the wording.' });
+      st.reviewed_conflict = true;
+      store.log(user, 'Offer wording conflict reviewed', { client_id: id, detail: String(body.note).slice(0, 160) });
+      return done('Wording conflict marked as reviewed.');
+    }
+    if (action === 'edit') {
+      const problems = recheck(body.body, raw.draft, raw);
+      if (problems.length) { store.log(user, 'Edit refused by re-check', { client_id: id, detail: problems.join(' ') }); return send(res, 422, { error: 'The edited draft failed the re-check.', problems }); }
+      st.edited_body = String(body.body);
+      store.log(user, 'Draft edited and re-checked', { client_id: id, detail: 'PASS' });
+      return done('Edit saved. Re-check passed.');
+    }
+    if (action === 'reject') {
+      const reason = String(body.reason || '').trim();
+      if (!reason) return send(res, 400, { error: 'Give a reason for rejecting.' });
+      st.status = 'rejected';
+      store.log(user, 'Draft rejected', { client_id: id, detail: reason });
+      n8n.decide({ client_id: id, decision: 'reject', reviewer: user.name, note: reason }).catch((e) => store.log(user, 'n8n error', { client_id: id, detail: e.code }));
+      return done('Draft rejected. Nothing was sent.');
+    }
+    if (action === 'escalate') {
+      st.status = 'escalated';
+      store.log(user, 'Escalated to licensed advisor', { client_id: id, detail: String(body.reason || '').slice(0, 160) });
+      return done('Escalated. Outreach is locked for this client.');
+    }
+    if (action === 'approve') {
+      if (body.read_confirmed !== true) return send(res, 400, { error: 'Tick "I have read this reply" first.' });
+      if (st.status !== 'pending_approval') return send(res, 409, { error: `This draft is ${st.status.replace(/_/g, ' ')}.` });
+      if (raw.needs_confirmation && !st.reviewed_conflict) return send(res, 409, { error: 'Held for review: the offer wording conflicts with a rule. Mark it reviewed first.' });
+      if (raw.second_check !== 'PASS') return send(res, 409, { error: 'The second check did not pass. This draft is blocked.' });
+      const problems = recheck(st.edited_body ?? raw.draft, raw.draft, raw);
+      if (problems.length) return send(res, 422, { error: 'The draft failed the re-check.', problems });
+      st.status = 'approved_pending_send';
+      st.undo_until = Date.now() + config.undoSeconds * 1000;
+      store.log(user, 'Approved, undo window open', { client_id: id, detail: `${config.undoSeconds}s` });
+      pending.set(id, setTimeout(() => finishSend(user, id), config.undoSeconds * 1000));
+      return done(`Approved. Sending to the test inbox in ${config.undoSeconds} seconds.`, { undo_until: st.undo_until });
+    }
+    if (action === 'undo') {
+      if (st.status !== 'approved_pending_send' || !pending.has(id)) return send(res, 409, { error: 'Too late to undo.' });
+      clearTimeout(pending.get(id));
+      pending.delete(id);
+      st.status = 'pending_approval';
+      st.undo_until = null;
+      store.log(user, 'Approval undone before send', { client_id: id });
+      return done('Undone. Nothing was sent.');
+    }
+  }
+
+  // ---- n8n ----
+  if (p === '/api/n8n/sync' && method === 'POST') {
+    if (user.role !== 'manager') return deny(res);
+    try {
+      const rows = await n8n.worklistFor([user.name]);
+      if (!rows) return send(res, 200, { mode: 'demo', rows: [] });
+      store.log(user, 'Synced with n8n Worklist', { detail: `${rows.length} rows` });
+      return send(res, 200, { mode: 'live', rows });
+    } catch (e) {
+      return send(res, 502, { error: 'Could not reach n8n.', code: e.code });
+    }
+  }
+  if (p === '/api/admin/integrations' && method === 'GET') {
+    if (user.role !== 'admin') return deny(res);
+    return send(res, 200, { n8n: n8n.status(), session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser) });
+  }
+  if (p === '/api/admin/integrations/n8n/test' && method === 'POST') {
+    if (user.role !== 'admin') return deny(res);
+    try {
+      const r = await n8n.testConnection();
+      store.log(user, 'Tested n8n connection', { detail: r.ok ? `ok ${r.latency_ms}ms` : 'not configured' });
+      return send(res, 200, r);
+    } catch (e) {
+      store.log(user, 'n8n connection failed', { detail: e.code });
+      return send(res, 502, { ok: false, message: 'n8n did not answer.', code: e.code });
+    }
+  }
+
+  return send(res, 404, { error: 'Not found' });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://local');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url, getSession(req));
+    // The workspace pages are shells; their data comes only from the API above.
+    return await serveStatic(req, res, url.pathname);
+  } catch (e) {
+    if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong.' });
+    if (!e.status) console.error(e);
+  }
+});
+
+server.listen(config.port, config.host, () => {
+  console.log(`NorthGate running at http://${config.host}:${config.port}`);
+  console.log(`n8n: ${n8n.status().mode} mode${n8n.status().mode === 'demo' ? ' (set N8N_* in .env to connect)' : ''}`);
+  if (!config.demoPasscode) console.log('Sign-in disabled: set DEMO_PASSCODE in .env');
+});

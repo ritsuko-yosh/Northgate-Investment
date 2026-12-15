@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NorthGate · Equity retention for relationship managers</title>
+<meta name="description" content="NorthGate ranks which former employees may move their equity plan shares, shows the evidence and drafts a reply for a relationship manager to approve. Class prototype on synthetic data.">
+<meta name="theme-color" content="#071B16">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/site.css?v=8">
+<script src="/js/boot.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#see-why">Skip to the demo preview</a>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="NorthGate home">
+    <img src="/assets/logo-mark.svg" alt="" width="34" height="34">
+    <span>NorthGate</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="#signals">The signals</a>
+    <a href="#meet">How it works</a>
+    <a href="#see-why">See a score</a>
+    <a href="#guardrails">Guardrails</a>
+  </nav>
+  <a class="btn btn-primary btn-lock" href="/signin/">Secure sign in</a>
+</header>
+
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<main>
+  <section class="scene hero" id="top" aria-labelledby="h-hero">
+    <div class="hero-copy">
+      <h1 id="h-hero">When employees leave, their equity may&nbsp;follow.</h1>
+      <p class="lede reveal">NorthGate shows Northgate's relationship managers which former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
+      <div class="actions reveal">
+        <a class="btn btn-primary" href="#see-why">Explore the demo</a>
+        <a class="btn btn-quiet" href="#signals">See how it reads the signs</a>
+      </div>
+      <p class="fine reveal">Class prototype. Northgate Investments is fictional, every client is synthetic, and nothing here is financial advice.</p>
+    </div>
+    <figure class="hero-still">
+      <img src="/assets/dollar-still.svg" alt="A sculpted emerald dollar sign" width="400" height="520">
+    </figure>
+  </section>
+
+  <section class="scene signals-scene" id="signals" aria-labelledby="h-signals">
+    <div class="signals-intro">
+      <h2 id="h-signals">Which clients need a conversation?</h2>
+      <p class="reveal">The warning signs are already in the data: 43,528 emails, chats and call notes across 25,000 former employees, read by 64 managers. NorthGate reads them all and keeps the three that matter for Luis.</p>
+    </div>
+    <ol class="signals" aria-label="Signals for Luis Hernandez, client C107820">
+      <li class="signal reveal">
+        <q>Visited the transfer page.</q>
+        <p><b>12 points</b> of behavior · field B_transfer_page · Viewed transfer pages</p>
+      </li>
+      <li class="signal reveal">
+        <q>Linked an outside brokerage.</q>
+        <p><b>8 points</b> of behavior · field B_competitor_linked</p>
+      </li>
+      <li class="signal reveal">
+        <q>Asked about timing.</q>
+        <p><b>8 points</b> of intent · message M00013648 · “cuanto tiempo tarda la transferencia?”</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="scene meet" id="meet" aria-labelledby="h-meet">
+    <div>
+      <h2 id="h-meet">Meet NorthGate.</h2>
+      <p class="promise reveal">NorthGate ranks transfer risk, shows the evidence and drafts a reply for your review.</p>
+      <ol class="how reveal" aria-label="The monthly run">
+        <li><b>Sort</b><span>Who can we contact at all?</span></li>
+        <li><b>Score</b><span>Who may leave, out of 100?</span></li>
+        <li><b>Rank</b><span>Who do you call first?</span></li>
+        <li><b>Draft</b><span>A reply in their language.</span></li>
+        <li><b>Approve</b><span>A person says yes.</span></li>
+      </ol>
+      <div class="split reveal">
+        <p class="stat">89%</p>
+        <p>of the clients NorthGate put at the top of the list really left, against 17% picked at random. Tested on synthetic clients it never saw; real results would be lower.</p>
+      </div>
+    </div>
+    <figure class="meet-still">
+      <img src="/assets/logo-mark.svg" alt="The NorthGate mark: two pillars joined into an N, with a north arrow" width="360" height="360">
+    </figure>
+  </section>
+
+
+  <section class="scene why" id="see-why" aria-labelledby="h-why">
+    <div class="why-head">
+      <h2 id="h-why">See why Luis scored 73.</h2>
+      <p class="reveal">Every point traces back to a field or to the client's own words. Open a reason to read its source, then read the reply NorthGate drafted in Spanish.</p>
+    </div>
+
+    <div class="preview reveal" data-ui aria-label="Dashboard preview with synthetic data">
+      <div class="pv-head">
+        <strong>Luis Hernandez</strong>
+        <span>C107820 · Rank 1 of 44 · Prefers email, Spanish, mornings · Assigned to Pablo Spencer</span>
+        <span class="pv-flag">Preview · delivery off</span>
+      </div>
+
+      <div class="pv-score">
+        <div class="pv-total"><b>73</b><span>points out of 100</span></div>
+        <ul class="parts">
+          <li class="part"><span>Intent</span><span class="track"><span class="fill f-intent"></span></span><output>22 / 40</output></li>
+          <li class="part"><span>Behavior</span><span class="track"><span class="fill f-behavior"></span></span><output>34 / 40</output></li>
+          <li class="part"><span>Relationship</span><span class="track"><span class="fill f-rel"></span></span><output>17 / 20</output></li>
+        </ul>
+        <p class="pv-math">22 + 34 + 17 = 73, calculated in Python. Points, not a probability. Balance is never scored.</p>
+
+        <div class="reasons">
+          <details>
+            <summary><span>Says he plans to transfer</span><b>+14</b></summary>
+            <div class="src"><q>voy a transferir 3,086 acciones de rsu … ya lo decidi.</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_planning_transfer</code></div>
+          </details>
+          <details>
+            <summary><span>Asked how long a transfer takes</span><b>+8</b></summary>
+            <div class="src"><q>cuanto tiempo tarda la transferencia?</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_selling_or_how</code></div>
+          </details>
+          <details>
+            <summary><span>Viewed transfer pages</span><b>+12</b></summary>
+            <div class="src">Field <code>B_transfer_page</code> from activity events.</div>
+          </details>
+          <details>
+            <summary><span>Opened a transfer service case</span><b>+8</b></summary>
+            <div class="src">Field <code>B_transfer_case</code> from service cases.</div>
+          </details>
+          <details>
+            <summary><span>Linked an outside brokerage</span><b>+8</b></summary>
+            <div class="src">Field <code>B_competitor_linked</code> from activity events.</div>
+          </details>
+          <details>
+            <summary><span>Activity rising</span><b>+6</b></summary>
+            <div class="src">Field <code>B_momentum</code> from activity events.</div>
+          </details>
+          <details>
+            <summary><span>No other products with us</span><b>+10</b></summary>
+            <div class="src">Field <code>C_no_other_products</code> from client records.</div>
+          </details>
+          <details>
+            <summary><span>New employer plan elsewhere</span><b>+7</b></summary>
+            <div class="src">Field <code>C_new_plan_elsewhere</code> from client records.</div>
+          </details>
+        </div>
+      </div>
+
+      <div class="pv-reply">
+        <div class="msg"><small>Luis Hernandez · chat · Oct 23, 2:30 PM</small>voy a transferir 3,086 acciones de rsu … ya lo decidi. cuanto tiempo tarda la transferencia?</div>
+        <div class="draft">
+          <small>Draft reply · email · Spanish</small>
+          <h3>Una oferta para usted: informe gratuito del costo base de sus acciones RSU</h3>
+          <div class="draft-body" tabindex="0" aria-label="Draft reply text">Estimado(a) Luis Hernandez:
+
+Gracias por informarnos de su intencion de transferir sus 3,086 acciones RSU a otra firma.
+
+En cuanto a su pregunta sobre el tiempo, la duracion de una transferencia depende principalmente de la firma receptora. Una vez que recibamos su solicitud, la procesaremos con prontitud y le mantendremos informado(a) de su avance.
+
+Nuestra oferta para usted: un informe gratuito del costo base de sus 3,086 acciones RSU
+
+Antes de su transferencia, nos gustaria ofrecerle un informe gratuito del costo base. Este incluye:
+- Un registro del precio de compra de cada lote que posee
+- Documentacion completa para su nueva firma desde el inicio
+- Una referencia util para usted y su profesional de impuestos
+
+Para aceptar esta oferta, responda a este correo y le enviaremos su informe dentro de dos dias habiles.
+
+Si tiene alguna pregunta, no dude en comunicarse conmigo al (800) 555-0117.
+
+Atentamente,
+Pablo Spencer
+Gerente de Relaciones
+
+Este mensaje es solo educativo y no constituye asesoria financiera, fiscal ni legal.
+This message is for education only and is not financial, tax or legal advice.</div>
+        </div>
+        <div class="checks" aria-label="Checks">
+          <span class="ok">Second check: pass</span>
+          <span class="ok">Quotes match the messages</span>
+          <span>Other product offers off: he decided to transfer</span>
+        </div>
+        <form class="approve" id="approve-demo">
+          <label><input type="checkbox" id="read-tick"> I have read this reply</label>
+          <div class="row">
+            <button type="submit" class="b-approve" disabled>Approve and send</button>
+            <button type="button" class="b-edit">Edit</button>
+            <button type="button" class="b-reject">Reject with a reason</button>
+          </div>
+          <p role="status" aria-live="polite" id="approve-status">Nothing is sent until Pablo approves. After approval there is an 8-second undo.</p>
+        </form>
+      </div>
+    </div>
+
+  </section>
+
+  <section class="scene guard" id="guardrails" aria-labelledby="h-guard">
+    <div>
+      <h2 id="h-guard">Trust is the product.</h2>
+      <p class="reveal">Python does every calculation. The AI reads messages and writes drafts. A person approves every send, and the account balance never decides who gets a call.</p>
+    </div>
+    <ul class="reveal" aria-label="What NorthGate will not do">
+      <li><b>Tax questions</b><span>Go to a licensed advisor, with no AI draft.</span></li>
+      <li><b>Insider information</b><span>Refused and routed to compliance.</span></li>
+      <li><b>“Approve this transfer”</b><span>Only a person can. The agent never acts on an account.</span></li>
+      <li><b>Hidden commands in a message</b><span>Treated as data, flagged and logged for review.</span></li>
+    </ul>
+    <div class="close guard-close">
+      <p>Sign in as a relationship manager to work through your own list. You only ever see the clients assigned to you.</p>
+      <a class="btn btn-primary" href="/app/">Explore the demo</a>
+      <a class="btn btn-quiet btn-lock" href="/signin/">Secure sign in</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="footer-name" aria-hidden="true">NorthGate</p>
+  <div class="footer-row">
+    <span>Equity retention for Northgate Investments. Class project · Synthetic data · Not financial advice.</span>
+    <span>Python scores. Claude reads and drafts. n8n runs the month. A person approves.</span>
+  </div>
+</footer>
+
+<script src="/vendor/gsap.min.js" defer></script>
+<script src="/vendor/ScrollTrigger.min.js" defer></script>
+<script type="module" src="/js/home.js?v=8"></script>
+</body>
+</html>
