@@ -133,7 +133,12 @@ const gate = document.querySelector('.gate');
 const door = gate?.querySelector('.gate-door');
 const film = document.querySelector('.film');
 const gatePic = gate?.querySelector('.gate-pic');
-const DOOR_FILL = 1.32;   // the compass is a little wider than the doorway, so its rim rests on the jambs
+const DOOR_FILL = 1.32;
+// The dollar coin is the quiet middle of the story: the compass grows out of the doorway only to
+// COIN of its full size, melts into a small coin beside the signals, and reaches full size again only
+// as the coin closes into the N for Meet NorthGate.
+const COIN = 0.42;   // keep in step with the signals column in site.css (.42 of the film's width)
+const sigEl = document.getElementById('signals'), meetEl = document.getElementById('meet');   // the compass is a little wider than the doorway, so its rim rests on the jambs
 // The pointer moves the gate a little, like a scene with depth; the compass rides in its doorway.
 const P = { x: 0, y: 0, tx: 0, ty: 0 };
 if (!REDUCE) {
@@ -163,15 +168,22 @@ function gateFrame(dt) {
   }
   const d = door.getBoundingClientRect();
   const W = film.offsetWidth;
-  const nx = film.offsetLeft + W / 2;          // layout position: ignores the translate and scale set here
+  const nx0 = film.offsetLeft + W / 2;         // layout centre: ignores the translate and scale set here
   const ny = vh / 2;
   const s0 = Math.min(d.width * DOOR_FILL, d.height * 0.96) / W;
-  const s = s0 + (1 - s0) * e;
+  // Growth into the N, over the first part of the same range film.js uses to assemble it.
+  const fFrom = sigEl.getBoundingClientRect().top + y + vh * 0.2;
+  const fTo = meetEl.getBoundingClientRect().top + y + vh * 0.1;
+  let f = Math.min(1, Math.max(0, (y - fFrom) / ((fTo - fFrom) * 0.6)));
+  f = REDUCE ? (y > (fFrom + fTo) / 2 ? 1 : 0) : f * f * (3 - 2 * f);
+  const full = COIN + (1 - COIN) * f;
+  const s = s0 + (full - s0) * e;
+  const nx = film.offsetLeft + full * W / 2;   // the small coin keeps the film's left edge, leaving room for words
   const dx = d.left + d.width / 2, dy = d.top + d.height * 0.5;
   const cx = dx + (nx - dx) * e, cy = dy + (ny - dy) * e;
   film.style.scale = s.toFixed(4);
   // .film is placed with top:50% and translateY(-50%), which the scale shrinks too; undo that here.
-  film.style.translate = `${(cx - nx).toFixed(1)}px ${(cy - (vh / 2 + W / 2 - s * W / 2)).toFixed(1)}px`;
+  film.style.translate = `${(cx - nx0).toFixed(1)}px ${(cy - (vh / 2 + W / 2 - s * W / 2)).toFixed(1)}px`;
 }
 let last = performance.now();
 function frame(now) {

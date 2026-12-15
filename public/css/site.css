@@ -723,3 +723,10 @@ a, button, summary, label { -webkit-tap-highlight-color: transparent; }
   .hero .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 32px; }
   .hero .figures span { max-width: 12em; }
 }
+
+/* Beside the signals the compass is only a small coin at the left edge (.42 of the film, set in
+   chapters.js), so the words take the rest of the width. */
+@media (min-width: 901px) {
+  .signals-scene { grid-template-columns: calc(min(40vw, 74vh) * .42 - 16px) minmax(0, 1fr); }
+  .signals-body { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 64px; }
+}
