@@ -532,6 +532,49 @@ await test('P9', 'Offer approvals follow the licence rule', 'Only the licensed a
   return 'RM and auditor 403 on a licensed offer; reject without reason 400; advisor approved Luis; RM rejected C114296 with a reason; info-only 400; both in the audit log';
 });
 
+// ---------------- suggestions pt2, phase 4: client app simulation ----------------
+await test('P11', 'The in-app note shows only when all six checks pass', 'Caleb Kelly (the demo client) sees the note once Nikhil approves it; Luis gets the approved English version by default and Spanish on request; each failed check hides it; the page never receives expected value, dollar figures or links', async () => {
+  const app = (cookie, id, action, body) => req(srv, action ? 'POST' : 'GET', `/api/client-app/${id}${action ? '/' + action : ''}`, action ? { cookie, body: body || {} } : { cookie });
+  const failing = (v) => v.checks.filter((x) => !x.ok).map((x) => x.key);
+  // The demo client: Caleb Kelly, rank 15, Nikhil's client. Not approved yet, so no note; Nikhil approves; the note shows.
+  const nikhil = await signIn(srv, 'nikhil.bailey');
+  must((await app(nikhil, 'C112988')).json.would_show === false, "Caleb's note shows before approval");
+  must((await req(srv, 'POST', '/api/offers/C112988/decision', { cookie: nikhil, body: { decision: 'approve' } })).status === 200, 'Nikhil could not approve Caleb');
+  const caleb = await app(nikhil, 'C112988', 'transfer');
+  must(caleb.json.show === true && caleb.json.note.language === 'en' && /^Before you continue/.test(caleb.json.note.text) && caleb.json.note.buttons.join() === 'Continue transfer,Learn more', "Caleb's note did not show");
+  // Luis (approved by Avery in P9): English by default for the demo, Spanish when asked.
+  const tap = await app(pablo, 'C107820', 'transfer');
+  must(tap.status === 200 && tap.json.show === true && tap.json.note.language === 'en' && /Our records show 3086 RSU shares/.test(tap.json.note.text) && tap.json.note.buttons.length === 2, 'Luis did not get the English note');
+  const es = await app(pablo, 'C107820', 'transfer', { lang: 'client' });
+  must(es.json.note.language === 'es' && /Antes de continuar/.test(es.json.note.text), 'Luis did not get the Spanish note on request');
+  const phone = JSON.stringify([tap.json.note, es.json.note, caleb.json.note]);
+  must(!/ev_usd|\$|https?:|www\./.test(phone) && Object.keys(tap.json.note).sort().join() === 'buttons,language,text', 'the page got more than the note text and buttons');
+  // Each condition on its own.
+  must(failing((await app(jun, 'C120240')).json).includes('offer'), 'no-offer client not blocked by the offer check');
+  must(failing((await app(jun, 'C113132')).json).join() === 'approved', 'unapproved offer not blocked by the approval check alone');
+  must(failing((await app(auditor, 'C121987')).json).includes('not_escalated'), 'escalated client not blocked');
+  await app(pablo, 'C107820', 'demo', { holdout: true });
+  const held = await app(pablo, 'C107820', 'transfer');
+  must(held.json.show === false && failing(held.json).join() === 'not_holdout' && held.json.note === null, 'holdout did not hide the note');
+  await app(pablo, 'C107820', 'demo', { holdout: false });
+  await app(pablo, 'C107820', 'event', { event: 'continue' });
+  const cont = await app(pablo, 'C107820', 'transfer');
+  must(cont.json.show === false && failing(cont.json).join() === 'not_continued', 'note shown after the client continued the transfer');
+  await app(pablo, 'C107820', 'demo', { reset: true });
+  must((await app(pablo, 'C107820')).json.would_show === true, 'reset did not restore the demo');
+  // Approving Jun's offer makes his note show.
+  await req(srv, 'POST', '/api/offers/C113132/decision', { cookie: jun, body: { decision: 'approve' } });
+  must((await app(jun, 'C113132')).json.would_show === true, "Jun's approved note does not show");
+  // Who may use it.
+  must((await app(auditor, 'C107820', 'transfer')).status === 403, 'auditor drove the client view');
+  must((await app(advisor, 'C107820')).status === 403, 'advisor opened the client view');
+  must((await app(pablo, 'C107990')).status === 404, "Pablo opened another RM's client");
+  must((await app(pablo, 'C107820', 'event', { event: 'buy_now' })).status === 400, 'unknown event accepted');
+  const log = (await req(srv, 'GET', '/api/audit', { cookie: pablo })).json.entries.filter((e) => e.client_id === 'C107820').map((e) => e.action);
+  must(['Client app: tapped Transfer', 'Client app: in-app note shown', 'Client app: continued the transfer'].every((a) => log.includes(a)), 'client app events missing from the audit log');
+  return 'Caleb: no note until Nikhil approved, then the note; Luis: English by default, Spanish on request, text and 2 buttons only; offer, approval, escalation, holdout and continued each block it alone; Jun shows after approval; auditor 403 on tap, advisor 403; events logged';
+});
+
 // ---------------- report ----------------
 srv.child.kill(); short.child.kill();
 rmSync(srv.varDir, { recursive: true, force: true }); rmSync(short.varDir, { recursive: true, force: true });

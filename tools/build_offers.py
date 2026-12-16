@@ -19,6 +19,7 @@ never sends it to a client view. Code decides what is shown, not AI. Synthetic c
 Run: python3 tools/build_offers.py <path to the Dominic folder>
 """
 import csv
+import re
 import json
 import os
 import sys
@@ -42,6 +43,37 @@ def num(v):
 
 def flag(v):
     return str(v).strip().lower() in ('true', '1', 'yes')
+
+
+# The in-app notes are built from a fixed library of approved sentences. A Spanish note's English version uses the
+# same library's English sentences with the client's own share counts, so nothing new is written or translated by AI.
+# If any line has no approved English twin, there is no English version.
+ES_TO_EN = {
+    'Antes de continuar': 'Before you continue',
+    'Gran parte de lo que tiene con nosotros esta en acciones de una sola empresa. Un asesor de Northgate puede explicarle opciones de planificacion para acciones concentradas, incluido un plan que diversifica por etapas.':
+        "Much of what you hold with us is in one company's stock. A Northgate advisor can explain planning options for concentrated stock, including a plan that diversifies in stages.",
+    'Si tiene preguntas sobre su cuenta o esta transferencia, su gerente de relaciones puede ayudarle.':
+        'If you have questions about your account or this transfer, your relationship manager is available to help.',
+    'La decision es suya. Esta nota no cambia ni retrasa su transferencia.': 'The choice is yours. This note does not change or delay your transfer.',
+    'Este mensaje es solo educativo y no constituye asesoria financiera, fiscal ni legal.': None,  # the English disclaimer line follows
+    'This message is for education only and is not financial, tax or legal advice.': 'This message is for education only and is not financial, tax or legal advice.',
+}
+FACTS_ES = re.compile(r'^Nuestros registros muestran (\d+) acciones (RSU|ESPP)(?: y (\d+) acciones (RSU|ESPP))? en esta cuenta\.$')
+
+
+def english_note(text):
+    out = []
+    for line in text.split('\n'):
+        m = FACTS_ES.match(line)
+        if m:
+            parts = [f'{m.group(1)} {m.group(2)} shares'] + ([f'{m.group(3)} {m.group(4)} shares'] if m.group(3) else [])
+            out.append(f"Our records show {' and '.join(parts)} in this account.")
+        elif line in ES_TO_EN:
+            if ES_TO_EN[line]:
+                out.append(ES_TO_EN[line])
+        else:
+            return None
+    return '\n'.join(out)
 
 
 def kind_of(p):
@@ -116,6 +148,8 @@ def main(dom):
             'product_messages': pmsg.get(cid, []),
             'note': {
                 'language': n['language'], 'text': n['note_text'], 'buttons': [b.strip() for b in n['buttons'].split('|')],
+                'text_en': n['note_text'] if n['language'] == 'en' else english_note(n['note_text']),
+                'buttons_en': ['Continue transfer', 'Learn more'],
                 'button_style': n['button_style'], 'rm_call_also': flag(n['rm_call_also']),
                 'approval_status': n['approval_status'], 'second_check': n['second_check'],
                 'second_check_notes': n['second_check_notes'] or None,

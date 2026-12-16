@@ -427,7 +427,7 @@ export function offerFor(user, id) {
     reasons: o.reasons,
     evidence: o.evidence.map((e) => (e.source === 'message' ? { ...e, evidence: stripSignature(e.evidence) } : e)),
     considered: o.considered,
-    note: o.note && o.kind === 'offer' ? { language: o.note.language, text: o.note.text, buttons: o.note.buttons, rm_call_also: o.note.rm_call_also, second_check: o.note.second_check } : null,
+    note: o.note && o.kind === 'offer' ? { language: o.note.language, text: o.note.text, buttons: o.note.buttons, text_en: o.note.language !== 'en' ? o.note.text_en : null, rm_call_also: o.note.rm_call_also, second_check: o.note.second_check } : null,
     approval: { status: o.kind === 'offer' ? st.status : null, label: o.kind === 'offer' ? OFFER_STATUS[st.status] : null, events: (st.events || []).slice(-20).reverse() },
     human_review: HUMAN_REVIEW[id]?.why || null,
     caveats: [
@@ -466,6 +466,76 @@ export function offerDecide(user, id, decision, reason) {
   log(user, decision === 'approve' ? 'Offer approved' : 'Offer rejected', { client_id: id, rm_id: o.rm_id, detail: `${o.chosen_offer_id}${reason ? `; reason of ${reason.length} characters stays on the offer` : ''}` });
 }
 export function offerRaw(id) { return OFFERS.clients[id] || null; }
+
+// ---------- client app simulation: the in-app note on the Transfer page ----------
+// When the client taps Transfer, code decides whether the approved note appears. All six conditions must hold.
+// The client side gets the note text and two equal buttons only: never expected value, dollar figures or links.
+function appState(id) { return state.clientApp?.[id] || { continued: false, holdout_demo: false, events: [] }; }
+function appStateW(id) { state.clientApp ||= {}; return (state.clientApp[id] ||= { continued: false, holdout_demo: false, events: [] }); }
+const NOTE_BLOCK = /\$|\bUSD\b|https?:|www\.|\.com\b|click/i;
+export function noteChecks(id) {
+  const o = OFFERS.clients[id];
+  const c = clientById.get(id);
+  const app = appState(id);
+  const approved = state.offers?.[id]?.status === 'approved';
+  const escalated = Boolean(HUMAN_REVIEW[id]) || state.drafts?.[id]?.status === 'escalated' || /Licensed advisor|Human first/.test(c?.queue || '') || o?.no_offer_reason === 'escalated';
+  const holdout = Boolean(o?.holdout) || app.holdout_demo;
+  const checks = [
+    { key: 'offer', label: 'The plan chose a product offer (OFF_… with a product)', ok: Boolean(o && o.kind === 'offer' && o.chosen_offer_id.startsWith('OFF_') && o.product_id) },
+    { key: 'approved', label: 'The offer and its note are approved', ok: approved },
+    { key: 'second_check', label: 'The note passed the second check', ok: o?.note?.second_check === 'PASS' },
+    { key: 'not_escalated', label: 'The client is not escalated', ok: Boolean(o) && !escalated },
+    { key: 'not_holdout', label: `The client is not in the holdout group${app.holdout_demo ? ' (demo switch on)' : ''}`, ok: Boolean(o) && !holdout },
+    { key: 'not_continued', label: 'The client has not chosen to continue the transfer', ok: !app.continued },
+  ];
+  // A last safety net on the text itself: no dollar figures, no links.
+  const clean = Boolean(o?.note?.text) && !NOTE_BLOCK.test(o.note.text) && !NOTE_BLOCK.test(o.note.text_en || '');
+  return { checks, show: checks.every((x) => x.ok) && clean, text_clean: clean };
+}
+export function clientAppFor(user, id) {
+  if (!canSeeClient(user, id)) return null;
+  const c = clientById.get(id);
+  const o = OFFERS.clients[id];
+  const app = appState(id);
+  const { checks, show } = noteChecks(id);
+  return {
+    client_id: id, first_name: c?.first_name || null, language: o?.note?.language || c?.preferred_language || 'en',
+    has_english: Boolean(o?.note?.text_en),
+    continued: app.continued, holdout_demo: app.holdout_demo, holdout_plan: Boolean(o?.holdout),
+    has_plan: Boolean(o), checks, would_show: show,
+    events: app.events.slice(-20).reverse(),
+    can_drive: user.role === 'manager',
+  };
+}
+export const APP_EVENTS = {
+  tap_transfer: 'Client app: tapped Transfer',
+  shown: 'Client app: in-app note shown',
+  learn_more: 'Client app: tapped Learn more',
+  dismiss: 'Client app: closed the note',
+  continue: 'Client app: continued the transfer',
+};
+export function clientAppEvent(user, id, event, language = null) {
+  const app = appStateW(id);
+  app.events.push({ ts: new Date().toISOString(), event, label: APP_EVENTS[event], language, by: `${user.name} (demo)` });
+  if (event === 'continue') app.continued = true;
+  saveState();
+  log(user, APP_EVENTS[event], { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: `Client app simulation${language ? `; note in ${language === 'es' ? 'Spanish' : 'English'}` : ''}` });
+}
+// What the client's screen receives: the note and two equal buttons. Nothing else. The demo shows the approved
+// English version by default; 'client' shows it in the client's own language, as the real app would.
+export function clientNote(id, lang = 'en') {
+  const n = OFFERS.clients[id]?.note;
+  if (!n) return null;
+  if (lang === 'client' || n.language === 'en' || !n.text_en) return { language: n.language, text: n.text, buttons: n.buttons.slice(0, 2) };
+  return { language: 'en', text: n.text_en, buttons: n.buttons_en.slice(0, 2) };
+}
+export function clientAppDemo(user, id, { holdout, reset }) {
+  const app = appStateW(id);
+  if (reset) { app.continued = false; app.events = []; app.holdout_demo = false; }
+  if (typeof holdout === 'boolean') app.holdout_demo = holdout;
+  saveState();
+  log(user, reset ? 'Client app: demo reset' : `Client app: holdout demo switch ${holdout ? 'on' : 'off'}`, { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: 'Client app simulation' });
+}
 
 export function rawClient(id) {
   return clientById.get(id) || null;

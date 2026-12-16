@@ -406,6 +406,36 @@ async function api(req, res, url, session) {
     store.offerDecide(user, id, decision, reason);
     return send(res, 200, { ok: true, message: decision === 'approve' ? 'Offer approved. Saved to the audit log.' : 'Offer rejected. Saved to the audit log.', offer: store.offerFor(user, id) });
   }
+  // Client app simulation. The RM drives it for their own client; the auditor can look. The phone side receives
+  // only the note text and two buttons, decided by the six checks in code.
+  const mApp = p.match(/^\/api\/client-app\/(C\d{6})(?:\/(transfer|event|demo))?$/);
+  if (mApp) {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res, 'Only the RM or the auditor can open the client view.');
+    const [, id, action] = mApp;
+    const view = store.clientAppFor(user, id);
+    if (!view) return send(res, 404, { error: 'No client with that ID in your book.' });
+    if (!action && method === 'GET') return send(res, 200, view);
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    if (user.role !== 'manager') return deny(res, 'The auditor can look at the client view but not drive it.');
+    const body = await readJson(req);
+    if (action === 'transfer') {
+      store.clientAppEvent(user, id, 'tap_transfer');
+      const { show, checks } = store.noteChecks(id);
+      const lang = body.lang === 'client' ? 'client' : 'en';
+      const note = show ? store.clientNote(id, lang) : null;
+      if (show) store.clientAppEvent(user, id, 'shown', note.language);
+      return send(res, 200, { show, note, checks, view: store.clientAppFor(user, id) });
+    }
+    if (action === 'event') {
+      const ev = String(body.event || '');
+      if (!['learn_more', 'dismiss', 'continue'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+      store.clientAppEvent(user, id, ev);
+      return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
+    }
+    if (typeof body.holdout !== 'boolean' && body.reset !== true) return send(res, 400, { error: 'Send holdout true or false, or reset.' });
+    store.clientAppDemo(user, id, { holdout: body.holdout, reset: body.reset === true });
+    return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
+  }
   // The licensed advisor's case page: only clients referred to this advisor, no drafts, no offers.
   const mRef = p.match(/^\/api\/referrals\/(C\d{6})(?:\/(outcome|note))?$/);
   if (mRef) {

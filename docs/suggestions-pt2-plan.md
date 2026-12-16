@@ -73,7 +73,7 @@ Small, low risk, no new data files.
    - The client isn't in the holdout group.
    - The client hasn't chosen to continue the transfer.
 3. **The pop-up:**
-   - It uses the approved note text in the client's language (Luis gets Spanish).
+   - It uses the approved note text. The demo shows English; a switch shows the client's own language (Luis gets Spanish), built from the same approved sentences.
    - "Continue transfer" and "Learn more" are the same size and style.
    - It never shows EV, dollar figures or links.
 4. **Every event is logged:** pop-up shown, accept, dismiss and transfer continued. After the client continues the transfer, offers stay hidden.
@@ -120,10 +120,12 @@ Each item below gets a test:
 - **Assumption labels:** EV figures carry an "ASSUMPTION" tag and link to the method, because most lift values are assumptions.
 - **Flag the lift label** for the data owner. In the "why" view, `lift_source` reads "holdout minus offered", which may be reversed.
 - **A demo script page** (`docs/demo-script.md`) for the presentation:
-  1. Pablo approves nothing; Avery approves Luis's note.
-  2. Luis taps Transfer and sees the Spanish note.
-  3. He continues the transfer.
-  4. The offer disappears and the audit log shows each step.
+  1. Demo client: Caleb Kelly (C112988, rank 15, Nikhil Bailey), the highest-ranked English speaker in the demo books with a product offer (a personal Northgate brokerage account). The demo is in English.
+  2. Nikhil approves the offer on Offers (it needs no licence, so the RM approves it).
+  3. In Client view, Caleb clicks Transfer and sees the note; he continues the transfer.
+  4. The note no longer shows, and the audit log shows each step.
+  5. Optional, for the licensed-advisor step: Avery approves Luis Hernandez (C107820, rank 1); his note shows in English for the demo, with a switch to Spanish, the language he actually gets.
+  6. Contrast: Melissa Levy (C124294, rank 12, Pooja) has no product offer, so her transfer goes straight through.
 - **A Referrals summary strip** for the advisor: open, urgent, sent to compliance and resolved this month.
 
 ## Open questions

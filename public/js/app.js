@@ -127,7 +127,7 @@ async function route() {
   const h = location.hash || (ME.role === 'admin' ? '#admin' : ME.role === 'advisor' ? '#cases' : '#home');
   const base = h.split('?')[0];
   if (base !== lastRoute) { window.scrollTo({ top: 0 }); lastRoute = base; }
-  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || ((h.startsWith('#client/') || h.startsWith('#prep/')) && a.getAttribute('href') === '#clients') || (h.startsWith('#referral/') && a.getAttribute('href') === '#cases') || (h.startsWith('#offer/') && a.getAttribute('href') === '#offers') ? 'page' : 'false');
+  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || ((h.startsWith('#client/') || h.startsWith('#prep/') || h.startsWith('#clientview/')) && a.getAttribute('href') === '#clients') || (h.startsWith('#referral/') && a.getAttribute('href') === '#cases') || (h.startsWith('#offer/') && a.getAttribute('href') === '#offers') ? 'page' : 'false');
   document.querySelectorAll('#nav a, #tabs a').forEach(mark);
   CURRENT_CLIENT = null;
   try {
@@ -138,6 +138,7 @@ async function route() {
     else if (h.startsWith('#referral/')) await referral(h.split('/')[1]);
     else if (h === '#offers') await offers();
     else if (h.startsWith('#offer/')) await offerPage(h.split('/')[1]);
+    else if (h.startsWith('#clientview/')) await clientView(h.split('/')[1]);
     else if (h === '#cases') await cases();
     else if (h.startsWith('#report')) await report(new URLSearchParams(h.split('?')[1] || ''));
     else if (h === '#history') await history();
@@ -362,7 +363,7 @@ async function client(id) {
   const [c, trail, offer] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] })), api('/api/offers/' + encodeURIComponent(id)).catch(() => null)]);
   CURRENT_CLIENT = { id: c.client_id, name: c.name };
   const d = c.detail;
-  const askBtn = (canAsk() ? `${d?.human_review ? '' : `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a>`}<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
+  const askBtn = (canAsk() ? `${d ? `<a class="btn" href="#clientview/${esc(c.client_id)}">Client view</a>` : ''}${d?.human_review ? '' : `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a>`}<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
   const head = `${pager(c.client_id)}<div class="topline" data-rise><div><h1>${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.queue)}${d ? ` · Rank ${d.rank} · prefers ${esc(d.preferred_channel)}, ${d.preferred_language === 'es' ? 'Spanish' : 'English'}, ${esc(d.best_contact_time || '')}` : ''}</p></div>
     <div class="status3"><span class="pill" title="Employment status">Employment: ${c.employment_status ? 'Active' : 'not recorded'}</span><span class="pill" title="Transfer status">Transfer: ${esc(lab(c.transfer_status) || '—')}</span><span class="pill" title="Outreach status">Outreach: ${esc(c.outreach_status ? lab(c.outreach_status) : 'not on list')}</span>${askBtn}</div></div>`;
   const wireAsk = () => view.querySelector('[data-ask-client]')?.addEventListener('click', () => openChat(`Why is ${c.name} (${c.client_id}) on the list, and what did they say most recently?`));
@@ -803,6 +804,84 @@ async function cases() {
   });
 }
 
+// ---------------- client app simulation (demo) ----------------
+// The client's Transfer page in the Northgate client portal (web). Clicking Transfer asks the server; the note
+// appears only when all six checks pass. The page gets the note text and two equal buttons, never expected value,
+// dollar figures or links. The demo shows the approved English version; a switch shows the client's own language.
+const CV_T = {
+  en: { nav: ['Accounts', 'Activity', 'Transfer', 'Documents'], hi: 'Hi', title: 'Transfer shares to another firm', lead: 'Move shares from your Northgate stock plan account to an account at another firm.', firm: 'Receiving firm', firmPh: 'Name of the other firm', acct: 'Account number at the other firm', shares: 'Shares to move', all: 'All shares', btn: 'Transfer', done: 'Your transfer has started.', doneSub: 'You can follow it under Activity.', thanks: 'Thank you', learn: 'A Northgate advisor will reach out to explain the options. Your transfer is not changed or delayed.', ok: 'OK', close: 'Close' },
+  es: { nav: ['Cuentas', 'Actividad', 'Transferir', 'Documentos'], hi: 'Hola', title: 'Transferir acciones a otra firma', lead: 'Mueva las acciones de su cuenta del plan de acciones de Northgate a una cuenta en otra firma.', firm: 'Firma que recibe', firmPh: 'Nombre de la otra firma', acct: 'Número de cuenta en la otra firma', shares: 'Acciones a mover', all: 'Todas las acciones', btn: 'Transferir', done: 'Su transferencia ha comenzado.', doneSub: 'Puede seguirla en Actividad.', thanks: 'Gracias', learn: 'Un asesor de Northgate se comunicará con usted para explicarle las opciones. Su transferencia no cambia ni se retrasa.', ok: 'Entendido', close: 'Cerrar' },
+};
+const LANG_NAME = { en: 'English', es: 'Spanish' };
+async function clientView(id) {
+  const v = await api('/api/client-app/' + encodeURIComponent(id));
+  const foreign = v.language !== 'en';
+  const mode = foreign && localStorage.getItem('ng_cv_lang') === 'client' ? 'client' : 'en';
+  const t = CV_T[mode === 'client' ? v.language : 'en'] || CV_T.en;
+  const checks = v.checks.map((x) => `<li class="${x.ok ? 'ok' : 'no'}"><span class="cv-mark" aria-hidden="true">${x.ok ? '✓' : '✕'}</span><span>${esc(x.label)}</span><span class="sr">${x.ok ? 'passes' : 'fails'}</span></li>`).join('');
+  const events = v.events.length ? `<ol class="trail">${v.events.map((e) => `<li><b>${esc(e.label.replace('Client app: ', ''))}${e.language ? ` (${LANG_NAME[e.language] || e.language})` : ''}</b><span class="muted">${fmtTime(e.ts)}</span></li>`).join('')}</ol>` : '<p class="muted">Nothing clicked yet.</p>';
+  const body = v.continued
+    ? `<div class="cv-done" role="status"><b aria-hidden="true">✓</b><h3>${esc(t.done)}</h3><p>${esc(t.doneSub)}</p></div>`
+    : `<form class="cv-form" id="cv-form" novalidate><h3>${esc(t.title)}</h3><p>${esc(t.lead)}</p>
+        <div class="cv-fields"><label>${esc(t.firm)}<input type="text" placeholder="${esc(t.firmPh)}" disabled></label>
+        <label>${esc(t.acct)}<input type="text" placeholder="••••••" disabled></label>
+        <label>${esc(t.shares)}<select disabled><option>${esc(t.all)}</option></select></label></div>
+        <button class="cv-go" type="submit"${v.can_drive ? '' : ' disabled'}>${esc(t.btn)}</button></form>`;
+  const langSwitch = foreign && v.has_english ? `<div class="cv-lang" role="group" aria-label="Note language"><span>Note language</span><button type="button" class="chip" data-lang="en" aria-pressed="${mode === 'en'}">English (demo)</button><button type="button" class="chip" data-lang="client" aria-pressed="${mode === 'client'}">${esc(LANG_NAME[v.language] || v.language)} (what ${esc(v.first_name || 'the client')} gets)</button></div>` : '';
+  const html = `${disclosure()}<div class="topline" data-rise><div><p><a href="#client/${esc(id)}">‹ Back to the client</a></p><h1>Client view <small class="muted">demo</small></h1><p>The Transfer page ${esc(v.first_name || id)} sees in the Northgate client portal. Clicks here are simulated and logged; nothing is sent to the client.</p></div></div>
+    ${langSwitch}
+    <div class="cv-grid" data-mt="12">
+      <div class="cv-web" data-rise>
+        <div class="cv-chrome" aria-hidden="true"><i></i><i></i><i></i><span>Northgate client portal · Transfer</span></div>
+        <div class="cv-site" id="cv-screen" lang="${mode === 'client' ? esc(v.language) : 'en'}">
+          <header class="cv-head"><b>Northgate</b><nav>${t.nav.map((n, i) => `<span${i === 2 ? ' class="on"' : ''}>${esc(n)}</span>`).join('')}</nav><span class="cv-who">${esc(t.hi)}, ${esc(v.first_name || '')}</span></header>
+          <main class="cv-main">${body}</main>
+        </div>
+      </div>
+      <div class="grid">
+        <section class="panel" data-rise><h2>What the code checks <small>all six must pass</small></h2><ul class="cv-checks">${checks}</ul>
+          <p data-mt="10">${v.would_show ? '<span class="pill live">The note will show</span>' : '<span class="pill">No note: the transfer goes straight through</span>'}</p>
+          ${v.has_plan ? '' : `<p class="muted">This client is not on the offer plan. ${NO_DATA}</p>`}</section>
+        ${v.can_drive ? `<section class="panel" data-rise><h2>Demo controls</h2>
+          <label class="cv-switch"><input type="checkbox" id="cv-holdout"${v.holdout_demo ? ' checked' : ''}> Put this client in the holdout group (demo). The plan has holdout ${v.holdout_plan ? 'on' : 'off'} this month.</label>
+          <div class="row" data-mt="10"><button class="btn" type="button" id="cv-reset">Reset this demo</button></div></section>` : '<p class="muted">Read-only: the auditor can look but not click.</p>'}
+        <section class="panel" data-rise><h2>What happened <small>saved to the audit log</small></h2>${events}</section>
+      </div>
+    </div>`;
+  paint(html, () => {
+    const screen = view.querySelector('#cv-screen');
+    const ev = async (event) => post(`/api/client-app/${id}/event`, { event });
+    const popup = (note) => {
+      const [title, ...rest] = note.text.split('\n');
+      screen.insertAdjacentHTML('beforeend', `<div class="cv-pop" role="dialog" aria-modal="true" aria-labelledby="cv-pt" lang="${esc(note.language)}"><div class="cv-sheet">
+        <button class="cv-x" type="button" data-cv="dismiss" aria-label="${esc(t.close)}">×</button>
+        <h3 id="cv-pt">${esc(title)}</h3><div class="cv-body">${rest.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+        <div class="cv-btns"><button class="cv-b" type="button" data-cv="continue">${esc(note.buttons[0])}</button><button class="cv-b" type="button" data-cv="learn_more">${esc(note.buttons[1])}</button></div></div></div>`);
+      screen.querySelector('.cv-b').focus();
+    };
+    screen.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await post(`/api/client-app/${id}/transfer`, { lang: mode });
+        if (r.show) popup(r.note);
+        else { await ev('continue'); await clientView(id); }
+      } catch (x) { toast(x.message); }
+    });
+    screen.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-cv]')?.dataset.cv; if (!k) return;
+      try {
+        if (k === 'ok') return clientView(id);
+        await ev(k);
+        if (k === 'learn_more') { screen.querySelector('.cv-sheet').innerHTML = `<h3>${esc(t.thanks)}</h3><p>${esc(t.learn)}</p><div class="cv-btns"><button class="cv-b" type="button" data-cv="ok">${esc(t.ok)}</button></div>`; screen.querySelector('.cv-b').focus(); return; }
+        await clientView(id);
+      } catch (x) { toast(x.message); }
+    });
+    view.querySelector('.cv-lang')?.addEventListener('click', (e) => { const l = e.target.closest('[data-lang]')?.dataset.lang; if (!l) return; localStorage.setItem('ng_cv_lang', l); clientView(id); });
+    view.querySelector('#cv-holdout')?.addEventListener('change', async (e) => { try { await post(`/api/client-app/${id}/demo`, { holdout: e.target.checked }); await clientView(id); } catch (x) { toast(x.message); } });
+    view.querySelector('#cv-reset')?.addEventListener('click', async () => { try { await post(`/api/client-app/${id}/demo`, { reset: true }); toast('Demo reset.'); await clientView(id); } catch (x) { toast(x.message); } });
+  });
+}
+
 // ---------------- product offers (staff side) ----------------
 // What the code chose for this client, why, and who approves it. Expected value is staff-only: the client view
 // never shows it. The approve and reject buttons appear only for the person the server lets decide.
@@ -822,7 +901,7 @@ function offerPanel(o, { page = false } = {}) {
   }
   const a = o.approval;
   const last = a.events[0];
-  const note = o.note ? `<div class="offer-note"><small class="muted">What the client would see in the app${o.note.language === 'es' ? ' (Spanish)' : ''} · second check ${esc(o.note.second_check)}</small><p>${esc(o.note.text).replace(/\n/g, '<br>')}</p><p class="muted">Buttons: ${o.note.buttons.map(esc).join(' · ')}</p></div>` : '';
+  const note = o.note ? `<div class="offer-note"><small class="muted">What the client would see in the app${o.note.language === 'es' ? ' (Spanish)' : ''} · second check ${esc(o.note.second_check)}</small><p>${esc(o.note.text).replace(/\n/g, '<br>')}</p><p class="muted">Buttons: ${o.note.buttons.map(esc).join(' · ')}</p>${o.note.text_en ? `<details class="offer-en"><summary>English version (the same approved sentences)</summary><p>${esc(o.note.text_en).replace(/\n/g, '<br>')}</p></details>` : ''}</div>` : '';
   const waiting = o.approver === 'advisor' ? 'the licensed advisor' : `${o.rm_name}, the RM`;
   const actions = o.can_decide
     ? `<div class="row offer-act" data-mt="10"><button class="btn btn-primary" type="button" data-offer="approve"${a.status === 'approved' ? ' disabled' : ''}>${a.status === 'approved' ? 'Approved' : 'Approve'}</button><button class="btn" type="button" data-offer="reject">${a.status === 'rejected' ? 'Reject again with a new reason' : 'Reject'}</button></div>`
