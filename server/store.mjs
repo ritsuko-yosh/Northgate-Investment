@@ -259,7 +259,7 @@ export function clientFor(user, id) {
       rank: c.rank, score: c.score, A: c.A_points, B: c.B_points, C: c.C_points,
       reasons: c.reasons,
       evidence: (c.evidence || []).map((e) => (e.quote ? { ...e, quote: stripSignature(e.quote) } : e)),
-      messages: (c.messages || []).map((m) => (m.body ? { ...m, body: stripSignature(m.body) } : m)),
+      messages: [...(c.messages || []), ...(OFFERS.clients[id]?.product_messages || [])].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).map((m) => (m.body ? { ...m, body: stripSignature(m.body) } : m)),
       human_review: c.human_review || null,
       segment: c.client_segment, best_contact_time: c.best_contact_time,
       preferred_channel: c.preferred_channel, preferred_language: c.preferred_language,
@@ -372,6 +372,12 @@ const OFFER_FILE = path.join(ROOT, 'server/data/offers.json');
 const OFFERS = existsSync(OFFER_FILE) ? JSON.parse(readFileSync(OFFER_FILE, 'utf8')) : { clients: {} };
 export const OFFER_STATUS = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
 const REP_LABEL = { series_7_or_66: 'Series 7 or 66 licensed advisor', none: 'No licence needed' };
+// A blank chosen_product_id means no product offer, for one of three reasons.
+export const NO_OFFER = {
+  not_worth_it: 'Not worth offering',
+  not_relevant: 'Not relevant',
+  escalated: 'Escalated to a licensed advisor',
+};
 // The plan's "why" column in plain words.
 function offerWhy(o) {
   const n = /among (\d+)/.exec(o.why)?.[1];
@@ -410,6 +416,7 @@ export function offerFor(user, id) {
   return {
     client_id: id, name: c ? `${c.first_name} ${c.last_name}` : null, rank: o.rank, rm_id: o.rm_id, rm_name: o.rm_name,
     kind: o.kind, chosen_offer_id: o.chosen_offer_id, offer_name: o.offer_name, product_name: o.product_name,
+    no_offer_reason: o.no_offer_reason, no_offer_label: NO_OFFER[o.no_offer_reason] || null,
     why_it_keeps_assets: o.why_it_keeps_assets,
     why: offerWhy(o), why_raw: o.why,
     ev_usd: o.ev_usd, annual_revenue_usd: o.annual_revenue_usd, break_even_lift_pp: o.break_even_lift_pp,
@@ -426,7 +433,7 @@ export function offerFor(user, id) {
     caveats: [
       'Expected value is an estimate for staff. Clients never see it.',
       'Lift labelled ASSUMPTION is a planning guess, not a measured result.',
-      'Lift labelled "pilot (holdout minus offered)" may be the wrong way round; the data owner should confirm it.',
+      'Pilot lift is the leave rate without an offer minus the leave rate with one (Sep 2026 pilot); the team flagged its direction to confirm.',
     ],
   };
 }

@@ -814,11 +814,11 @@ function offerPanel(o, { page = false } = {}) {
   const evidence = o.evidence.length ? `<ul class="offer-ev">${o.evidence.map((e) => `<li><span class="pill">${esc(REASON_LABEL(e.reason))}</span> ${e.source === 'message' ? `<q>${esc(e.evidence)}</q> <small class="muted">${esc(e.message_id || '')}</small>` : `<span class="muted">${esc(e.evidence)}</span>`}</li>`).join('')}</ul>` : '';
   const considered = o.considered.length ? `<details class="offer-why"${page ? ' open' : ''}><summary>Why this product <span class="muted">· ${o.considered.length} offer${o.considered.length === 1 ? '' : 's'} considered</span></summary>
       <div class="table-wrap"><table><thead><tr><th>Offer</th><th class="num">Expected value / yr</th><th class="num">Lift</th><th class="num">Break-even</th></tr></thead><tbody>${o.considered.map((x) => `<tr${x.chosen ? ' class="chosen"' : ''}><td><b>${esc(x.product_name)}</b>${x.chosen ? ' <span class="pill live">Chosen</span>' : ''}<br><span class="muted">for ${esc(REASON_LABEL(x.reason))}${x.licensed_rep_required !== 'none' ? ' · licensed rep' : ''}</span></td><td class="num ${x.ev_usd > 0 ? 'ev-pos' : 'ev-neg'}">${dollars(x.ev_usd)}<br><small>${x.ev_usd > 0 ? 'worth offering' : 'not worth it'}</small></td><td class="num">${x.lift_pp} pp<br><small class="muted">${/ASSUMPTION/.test(x.lift_source) ? 'assumption' : 'pilot, to confirm'}</small></td><td class="num">${x.break_even_lift_pp} pp</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted">Expected value = revenue kept × lift − offer cost − RM time. The highest positive one is chosen; none positive means no offer.</p>
+      <p class="muted">Expected value for one year = assets that stay × revenue rate × lift + yearly fee × lift − offer cost − advisor or RM time. Break-even is the lift at which the offer just pays for itself. The highest value above $0 is chosen; none above $0 means no offer.</p>
       <ul class="muted offer-cav">${o.caveats.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
   if (o.kind !== 'offer') {
-    const title = o.kind === 'human_review' ? 'Human review first' : 'No product offer';
-    return `<section class="panel offer" id="offer" data-rise>${head}<p><span class="pill ${o.kind === 'human_review' ? 'stop' : ''}">${title}</span></p><p>${esc(o.why)}</p>${o.human_review ? `<p class="muted">${esc(o.human_review)}</p>` : ''}${evidence}${considered}</section>`;
+    const title = o.no_offer_label || (o.kind === 'human_review' ? 'Human review first' : 'No product offer');
+    return `<section class="panel offer" id="offer" data-rise>${head}<p><span class="pill">No product offer</span> <span class="pill ${o.no_offer_reason === 'escalated' ? 'stop' : ''}">${esc(title)}</span></p><p>${esc(o.why)}</p>${o.human_review ? `<p class="muted">${esc(o.human_review)}</p>` : ''}${evidence}${considered}</section>`;
   }
   const a = o.approval;
   const last = a.events[0];

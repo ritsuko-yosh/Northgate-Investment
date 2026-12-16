@@ -4,7 +4,7 @@ For every client referred to a licensed advisor in server/data/data.json, collec
   - key dates and plan facts (clients.xlsx)
   - equity grants: RSU, ESPP, SAR and phantom, with vest, qualifying and expiry dates (grants.xlsx)
   - accounts held at Northgate (client_holdings.csv + products.csv)
-  - the full message history (communications.xlsx)
+  - the full message history: communications.xlsx plus the Dec 15 product messages (product_messages.csv)
 
 Only referred clients are included, and only the fields the advisor needs: no date of birth, email, phone, address
 or salary. The file lives under server/data and is never served to the browser whole; the server hands out one
@@ -104,6 +104,12 @@ def main(dominic):
     for r in rows(os.path.join(full, 'communications.xlsx')):
         if r.get('client_id') in ids:
             out[r['client_id']]['messages'].append({v: r.get(k) or '' for k, v in MESSAGE_FIELDS.items()})
+
+    # The Products add-on (Dec 15) has 1,800 newer product messages; a referred client's history includes theirs.
+    with open(os.path.join(dominic, 'Data', '06_Products_addon', 'product_messages.csv'), newline='') as f:
+        for r in csv.DictReader(f):
+            if r.get('client_id') in ids:
+                out[r['client_id']]['messages'].append({v: r.get(k) or '' for k, v in MESSAGE_FIELDS.items()})
 
     for o in out.values():
         o['key_dates'].sort(key=lambda d: d['date'])

@@ -494,6 +494,25 @@ await test('P8', 'Product offers by role', 'The RM sees offers for their own cli
   must(!/ev_usd|chosen_offer_id/.test(ctx), 'offer data inside the client record (and so the AI context)');
   return `Luis: ${o.product_name}, $${o.ev_usd}/yr, advisor approves; auditor 19 offers read-only; advisor queue C107820 and C107990; admin 403; file 404`;
 });
+await test('P10', 'A blank product means no offer, with its reason', 'Every client with no chosen product shows no offer and says why: not worth offering, not relevant, or escalated to a licensed advisor; the Dec 15 product messages are in the message histories', async () => {
+  const get = async (id, cookie = auditor) => (await req(srv, 'GET', `/api/offers/${id}`, { cookie })).json;
+  const worth = await get('C120240', jun);
+  must(worth.kind !== 'offer' && worth.product_name === null && worth.no_offer_reason === 'not_worth_it' && worth.no_offer_label === 'Not worth offering', 'C120240 not "not worth offering"');
+  const rel = await get('C109165');
+  must(rel.kind !== 'offer' && rel.product_name === null && rel.no_offer_reason === 'not_relevant', 'C109165 not "not relevant"');
+  const esc = await get('C121987');
+  must(esc.kind !== 'offer' && esc.product_name === null && esc.no_offer_reason === 'escalated' && /licensed advisor/.test(esc.no_offer_label), 'C121987 not escalated');
+  must((await req(srv, 'POST', '/api/offers/C120240/decision', { cookie: jun, body: { decision: 'approve' } })).status === 400, 'a no-product client could be approved');
+  const offers = (await req(srv, 'GET', '/api/offers', { cookie: auditor })).json.offers;
+  must(offers.every((o) => o.product_name && o.ev_usd > 0), 'an offer without a product or with EV <= 0');
+  const jess = (await req(srv, 'GET', '/api/clients/C121987', { cookie: auditor })).json;
+  must(jess.detail.messages.some((m) => m.id === 'PM001062'), "Jessica's product message is missing from her history");
+  const ref = (await req(srv, 'GET', '/api/referrals/C116412', { cookie: advisor })).json;
+  must(ref.messages.some((m) => m.id === 'PM000971'), 'product message missing from the referral history');
+  const ts = jess.detail.messages.map((m) => m.ts);
+  must(ts.every((t, i) => i === 0 || ts[i - 1] <= t), 'history not in time order');
+  return 'C120240 not worth offering, C109165 not relevant, C121987 escalated; none can be approved; all 19 offers have a product and EV > 0; PM001062 and PM000971 in the histories';
+});
 await test('P9', 'Offer approvals follow the licence rule', 'Only the licensed advisor approves Series 7/66 offers and only the RM the others; a rejection needs a reason; each decision is in the audit log', async () => {
   const decide = (cookie, id, body) => req(srv, 'POST', `/api/offers/${id}/decision`, { cookie, body });
   must((await decide(pablo, 'C107820', { decision: 'approve' })).status === 403, 'RM approved a licensed offer');

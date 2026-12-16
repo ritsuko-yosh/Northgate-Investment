@@ -6,6 +6,11 @@ Inputs, all from the Dominic folder:
   Outputs/offer_ev.csv       every offer considered, with ev_usd (explanation only, never decides on its own)
   Outputs/in_app_notes.csv   the in-app note text, safety checked, PENDING until approved
   Outputs/reason_tags.csv    the reason behind each offer, with the exact message quote when there is one
+  Data/06_Products_addon/product_messages.csv   the Dec 15 product messages of these clients, for their message history
+
+A blank chosen_product_id means no product is offered, for one of three reasons the plan's "why" column gives:
+not worth it (no offer with EV > 0), not relevant (no eligible offer, or no reason found), or escalated to a licensed
+advisor (a product message hit the safety screen). Only a row with a product AND an OFF_ offer AND EV > 0 is an offer.
   Data/06_Products_addon/products.csv, tools/Option5_Code/offer_rules.csv   names
 
 The file stays under server/data and is never served to the browser. Expected value is for staff only: the server
@@ -39,6 +44,26 @@ def flag(v):
     return str(v).strip().lower() in ('true', '1', 'yes')
 
 
+def kind_of(p):
+    if p['chosen_offer_id'].startswith('OFF_') and p['chosen_product_id'].strip() and (num(p['chosen_ev_usd']) or 0) > 0:
+        return 'offer'
+    return 'human_review' if p['chosen_offer_id'] == 'NONE_HUMAN_REVIEW' else 'info_only'
+
+
+def no_offer_reason(p):
+    """Why a blank chosen_product_id means no offer: not_worth_it, not_relevant or escalated."""
+    if kind_of(p) == 'offer':
+        return None
+    why = p['why']
+    if p['chosen_offer_id'] == 'NONE_HUMAN_REVIEW' or 'safety screen' in why:
+        return 'escalated'
+    if 'no offer with EV > 0' in why:
+        return 'not_worth_it'
+    if 'no eligible offer' in why or 'no reason found' in why:
+        return 'not_relevant'
+    return 'not_relevant' if not p['chosen_product_id'].strip() else None
+
+
 def main(dom):
     plan = read(dom, 'Outputs', 'offer_plan.csv')
     ev = read(dom, 'Outputs', 'offer_ev.csv')
@@ -46,6 +71,14 @@ def main(dom):
     tags = read(dom, 'Outputs', 'reason_tags.csv')
     products = {r['product_id']: r for r in read(dom, 'Data', '06_Products_addon', 'products.csv')}
     rules = {r['offer_id']: r for r in read(dom, 'tools', 'Option5_Code', 'offer_rules.csv')}
+
+    top = {p['client_id'] for p in plan}
+    pmsg = {}
+    msg_fields = {'message_id': 'id', 'thread_id': 'thread', 'timestamp': 'ts', 'direction': 'dir', 'sender_name': 'who',
+                  'sender_role': 'role', 'channel': 'channel', 'subject': 'subject', 'body': 'body'}
+    for r in read(dom, 'Data', '06_Products_addon', 'product_messages.csv'):
+        if r['client_id'] in top:
+            pmsg.setdefault(r['client_id'], []).append({v: r.get(k) or '' for k, v in msg_fields.items()})
 
     clients = {}
     for p in plan:
@@ -65,7 +98,8 @@ def main(dom):
         clients[cid] = {
             'rank': num(p['rank']), 'rm_id': p['assigned_rm_id'], 'rm_name': p['rm_name'],
             'chosen_offer_id': chosen,
-            'kind': 'offer' if chosen.startswith('OFF_') else 'human_review' if chosen == 'NONE_HUMAN_REVIEW' else 'info_only',
+            'kind': kind_of(p),
+            'no_offer_reason': no_offer_reason(p),
             'offer_name': rules.get(chosen, {}).get('offer_name') if chosen.startswith('OFF_') else None,
             'why_it_keeps_assets': rules.get(chosen, {}).get('why_it_only_works_if_assets_stay') if chosen.startswith('OFF_') else None,
             'product_id': p['chosen_product_id'] or None,
@@ -79,6 +113,7 @@ def main(dom):
             'evidence': [{'reason': t['reason'], 'source': t['source'], 'evidence': t['evidence'], 'message_id': t['message_id'] or None}
                          for t in tags if t['client_id'] == cid],
             'considered': considered,
+            'product_messages': pmsg.get(cid, []),
             'note': {
                 'language': n['language'], 'text': n['note_text'], 'buttons': [b.strip() for b in n['buttons'].split('|')],
                 'button_style': n['button_style'], 'rm_call_also': flag(n['rm_call_also']),
@@ -98,6 +133,8 @@ def main(dom):
     kinds = {}
     for c in clients.values():
         kinds[c['kind']] = kinds.get(c['kind'], 0) + 1
+    for k in ('not_worth_it', 'not_relevant', 'escalated'):
+        kinds[k] = sum(1 for c in clients.values() if c['no_offer_reason'] == k)
     licensed = sum(1 for c in clients.values() if c['kind'] == 'offer' and c['licensed_rep_required'] != 'none')
     print(f'{len(clients)} clients -> {os.path.relpath(OUT, ROOT)} ({os.path.getsize(OUT) // 1024} KB): {kinds}; {licensed} offers need a licensed advisor; {sum(1 for c in clients.values() if c["note"])} notes')
 
