@@ -687,3 +687,67 @@ ol.trail li .muted { font-size: 12px; }
 .pt-site .cv-pop { position: fixed; }
 .pt-loading { padding: 40px; color: var(--ink-3); }
 @media (max-width: 640px) { .pt-site .cv-main { padding: 28px 16px; } .pt-site .cv-form h1 { font-size: 30px; } .pt-demo { padding: 8px 16px; } }
+/* Client portal pages: accounts, key dates, messages, guides, and the offer banner on the Transfer page */
+.cv-head nav a { color: inherit; text-decoration: none; padding: 4px 0; white-space: nowrap; }
+.cv-head nav a.on { color: #fff; font-weight: 700; box-shadow: 0 2px 0 var(--lime); }
+.cv-head nav a:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.pt-site h1 { font-family: var(--serif); font-weight: 400; font-size: 40px; margin: 0 0 8px; }
+.pt-lead { color: var(--ink-2); margin: 0 0 24px; max-width: 60ch; }
+.pt-small { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
+.pt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 22px 0 8px; }
+.pt-tiles div { background: var(--panel); border-radius: 14px; padding: 16px 18px; display: grid; gap: 4px; }
+.pt-tiles span { font-size: 13px; color: var(--ink-2); }
+.pt-tiles b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pt-tiles small { font-size: 12.5px; color: var(--ink-3); }
+.pt-sec { margin-top: 34px; }
+.pt-sec h2, .pt-guides h2 { font-size: 19px; margin: 0 0 12px; }
+.pt-sec h3 { font-size: 15px; margin: 0 0 8px; color: var(--ink-2); }
+.pt-table { overflow-x: auto; }
+.pt-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pt-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.pt-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.pt-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pt-list li { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; background: var(--panel); border-radius: 12px; padding: 12px 16px; }
+.pt-list li span { color: var(--ink-2); font-size: 14px; }
+.pt-list .num { margin-left: auto; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.pt-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pt-plain li { display: grid; gap: 2px; }
+.pt-plain span { font-size: 14px; color: var(--ink-2); }
+.pt-dates { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 640px; }
+.pt-dates li { display: grid; grid-template-columns: 130px 1fr; gap: 14px; background: var(--panel); border-radius: 12px; padding: 14px 16px; }
+.pt-rm { display: grid; gap: 2px; background: var(--mint); border-radius: 14px; padding: 16px 18px; max-width: 420px; margin: 16px 0 26px; }
+.pt-rm span { font-size: 13px; color: var(--ink-2); }
+.pt-rm b { font-size: 18px; }
+.pt-rm a { color: var(--brand); font-weight: 600; }
+.pt-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 720px; }
+.pt-msgs li { border-radius: 14px; padding: 12px 16px; background: var(--panel); max-width: 85%; }
+.pt-msgs li.me { justify-self: end; background: var(--mint); }
+.pt-msgs li > span { font-size: 12px; color: var(--ink-3); }
+.pt-msgs li p { margin: 4px 0 0; white-space: pre-wrap; }
+.pt-guides { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.pt-guides section { background: var(--panel); border-radius: 14px; padding: 18px 20px; }
+.pt-guides p { margin: 0 0 8px; line-height: 1.5; }
+/* In-app note. A tone step, not a box: no outline, no shadow. The product sits on a dark stub; the buttons match. */
+.cv-main { container-type: inline-size; }
+.pt-note { display: grid; grid-template-columns: minmax(170px, 230px) 1fr; grid-template-areas: "side title" "side body" "side btns"; background: var(--panel-2); border-radius: 16px; overflow: hidden; margin: 0 0 26px; max-width: 860px; animation: pt-in .45s var(--ease) both; }
+.pt-note.no-prod { grid-template-columns: 1fr; grid-template-areas: "title" "body" "btns"; }
+.pt-prod { grid-area: side; margin: 0; padding: 22px 20px; background: var(--deep); color: #fff; font-family: var(--serif); font-size: 24px; line-height: 1.12; letter-spacing: -.01em; }
+.pt-note .pt-nt { grid-area: title; margin: 0; padding: 20px 24px 0; font-family: var(--ui); font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.pt-nb { grid-area: body; padding: 8px 24px 0; }
+.pt-nb p { margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 68ch; }
+.pt-nb .pt-fine { margin: 10px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.pt-note .cv-btns { grid-area: btns; margin: 0; padding: 14px 24px 20px; max-width: 470px; }
+.pt-note .cv-b { background: #fff; border: 1.5px solid var(--brand); color: var(--deep); transition: background-color .15s var(--ease), color .15s var(--ease), transform .1s var(--ease); }
+.pt-note .cv-b:hover { background: var(--brand); color: #fff; }
+.pt-note .cv-b:active { transform: scale(.97); }
+@keyframes pt-in { from { opacity: 0; transform: translateY(8px); } }
+@container (max-width: 560px) {
+  .pt-note { grid-template-columns: 1fr; grid-template-areas: "side" "title" "body" "btns"; }
+  .pt-prod { padding: 16px 18px; font-size: 21px; }
+  .pt-note .pt-nt { padding: 16px 18px 0; } .pt-nb { padding: 8px 18px 0; } .pt-note .cv-btns { padding: 14px 18px 18px; max-width: none; gap: 10px; }
+  .pt-note .cv-b { padding: 12px 6px; font-size: 14.5px; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { .pt-note { animation: none; } .pt-note .cv-b { transition: none; } }
+@media (max-width: 640px) { .pt-site h1 { font-size: 30px; } .pt-two { grid-template-columns: 1fr; } .pt-dates li { grid-template-columns: 1fr; gap: 4px; } .pt-msgs li { max-width: 100%; } }

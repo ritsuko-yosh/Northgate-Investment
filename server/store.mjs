@@ -261,6 +261,7 @@ export function clientFor(user, id) {
       evidence: (c.evidence || []).map((e) => (e.quote ? { ...e, quote: stripSignature(e.quote) } : e)),
       messages: [...(c.messages || []), ...(OFFERS.clients[id]?.product_messages || [])].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).map((m) => (m.body ? { ...m, body: stripSignature(m.body) } : m)),
       human_review: c.human_review || null,
+      client_view: hasProductOffer(id),
       segment: c.client_segment, best_contact_time: c.best_contact_time,
       preferred_channel: c.preferred_channel, preferred_language: c.preferred_language,
       has_products: c.has_products, conversation_ideas: c.conversation_ideas_for_rm,
@@ -468,10 +469,14 @@ export function offerDecide(user, id, decision, reason) {
 export function offerRaw(id) { return OFFERS.clients[id] || null; }
 
 // ---------- client app simulation: the in-app note on the Transfer page ----------
-// When the client taps Transfer, code decides whether the approved note appears. All six conditions must hold.
-// The client side gets the note text and two equal buttons only: never expected value, dollar figures or links.
-function appState(id) { return state.clientApp?.[id] || { continued: false, holdout_demo: false, events: [] }; }
-function appStateW(id) { state.clientApp ||= {}; return (state.clientApp[id] ||= { continued: false, holdout_demo: false, events: [] }); }
+// When the client opens the Transfer page, code decides whether the approved note appears as a banner above the
+// form (offer_rules_and_value.md, step 7). All six conditions must hold. The Transfer button itself is never
+// interrupted: it always submits at once. "Continue transfer" on the banner hides offers for good, and so does
+// submitting. The client side gets the product name, the note text and two equal buttons only: never expected
+// value, dollar figures or links.
+const APP_BLANK = () => ({ continued: false, submitted: false, note_closed: false, holdout_demo: false, events: [] });
+function appState(id) { return { ...APP_BLANK(), ...(state.clientApp?.[id] || {}) }; }
+function appStateW(id) { state.clientApp ||= {}; return (state.clientApp[id] = { ...APP_BLANK(), ...(state.clientApp[id] || {}) }); }
 const NOTE_BLOCK = /\$|\bUSD\b|https?:|www\.|\.com\b|click/i;
 export function noteChecks(id) {
   const o = OFFERS.clients[id];
@@ -486,11 +491,18 @@ export function noteChecks(id) {
     { key: 'second_check', label: 'The note passed the second check', ok: o?.note?.second_check === 'PASS' },
     { key: 'not_escalated', label: 'The client is not escalated', ok: Boolean(o) && !escalated },
     { key: 'not_holdout', label: `The client is not in the holdout group${app.holdout_demo ? ' (demo switch on)' : ''}`, ok: Boolean(o) && !holdout },
-    { key: 'not_continued', label: 'The client has not chosen to continue the transfer', ok: !app.continued },
+    { key: 'not_continued', label: 'The client has not chosen Continue transfer or submitted a transfer', ok: !app.continued },
   ];
   // A last safety net on the text itself: no dollar figures, no links.
   const clean = Boolean(o?.note?.text) && !NOTE_BLOCK.test(o.note.text) && !NOTE_BLOCK.test(o.note.text_en || '');
-  return { checks, show: checks.every((x) => x.ok) && clean, text_clean: clean };
+  // After Learn more the client has had the note; it does not come back on the next visit.
+  return { checks, show: checks.every((x) => x.ok) && clean && !app.note_closed, text_clean: clean, note_closed: app.note_closed };
+}
+// The Client view demo is only for clients the plan chose a product for, with a positive expected value. A client with
+// no offer (not worth it, not relevant) or one sent to human review first has nothing to show there.
+export function hasProductOffer(id) {
+  const o = OFFERS.clients[id];
+  return Boolean(o && o.kind === 'offer' && o.product_id && o.ev_usd > 0);
 }
 export function clientAppFor(user, id) {
   if (!canSeeClient(user, id)) return null;
@@ -501,24 +513,27 @@ export function clientAppFor(user, id) {
   return {
     client_id: id, first_name: c?.first_name || null, language: o?.note?.language || c?.preferred_language || 'en',
     has_english: Boolean(o?.note?.text_en),
-    continued: app.continued, holdout_demo: app.holdout_demo, holdout_plan: Boolean(o?.holdout),
+    continued: app.continued, submitted: app.submitted, note_closed: app.note_closed, holdout_demo: app.holdout_demo, holdout_plan: Boolean(o?.holdout),
     has_plan: Boolean(o), checks, would_show: show,
     events: app.events.slice(-20).reverse(),
     can_drive: user.role === 'manager',
   };
 }
 export const APP_EVENTS = {
-  tap_transfer: 'Client app: tapped Transfer',
+  open_transfer: 'Client app: opened the Transfer page',
   shown: 'Client app: in-app note shown',
   learn_more: 'Client app: tapped Learn more',
   dismiss: 'Client app: closed the note',
-  continue: 'Client app: continued the transfer',
+  continue: 'Client app: tapped Continue transfer',
+  submit: 'Client app: submitted the transfer',
 };
 export function clientAppEvent(user, id, event, language = null) {
   const app = appStateW(id);
   const self = user.role === 'client';
   app.events.push({ ts: new Date().toISOString(), event, label: APP_EVENTS[event], language, by: `${user.name} (${self ? 'client' : 'demo'})` });
   if (event === 'continue') app.continued = true;
+  if (event === 'submit') { app.submitted = true; app.continued = true; }
+  if (event === 'learn_more' || event === 'dismiss') app.note_closed = true;
   saveState();
   log(user, APP_EVENTS[event], { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: `${self ? 'Client portal (demo client sign-in)' : 'Client app simulation'}${language ? `; note in ${language === 'es' ? 'Spanish' : 'English'}` : ''}` });
 }
@@ -527,21 +542,40 @@ export function clientAppEvent(user, id, event, language = null) {
 export function clientNote(id, lang = 'en') {
   const n = OFFERS.clients[id]?.note;
   if (!n) return null;
-  if (lang === 'client' || n.language === 'en' || !n.text_en) return { language: n.language, text: n.text, buttons: n.buttons.slice(0, 2) };
-  return { language: 'en', text: n.text_en, buttons: n.buttons_en.slice(0, 2) };
+  const product = OFFERS.clients[id]?.product_name || null;
+  if (lang === 'client' || n.language === 'en' || !n.text_en) return { language: n.language, product, text: n.text, buttons: n.buttons.slice(0, 2) };
+  return { language: 'en', product, text: n.text_en, buttons: n.buttons_en.slice(0, 2) };
 }
 // The client's own sign-in (demo): the portal page knows only the client's first name, language and whether the
-// transfer was already continued. No checks, scores, offers or expected value.
+// transfer was already submitted. No checks, scores, offers or expected value.
 export function portalFor(user) {
   const id = user.client_id;
   const c = clientById.get(id);
   if (!c) return null;
   const o = OFFERS.clients[id];
-  return { first_name: c.first_name, language: o?.note?.language || c.preferred_language || 'en', continued: appState(id).continued };
+  return { first_name: c.first_name, language: o?.note?.language || c.preferred_language || 'en', continued: appState(id).submitted };
+}
+// The client's own account pages, from portal.json (tools/build_portal.py). One client, their own facts only:
+// holdings, key dates, products held and not held, their messages and their RM's contact. Never scores, reasons,
+// offers, expected value or staff notes.
+const PORTAL_FILE = path.join(ROOT, 'server/data/portal.json');
+const PORTAL = existsSync(PORTAL_FILE) ? JSON.parse(readFileSync(PORTAL_FILE, 'utf8')).clients : {};
+export function portalSection(user, section) {
+  const p = PORTAL[user.client_id];
+  if (!p) return null;
+  if (section === 'accounts') {
+    const app = appState(user.client_id);
+    const sub = app.events.filter((e) => e.event === 'submit').at(-1);
+    const activity = [...(sub ? [{ date: sub.ts.slice(0, 10), text: 'Transfer of shares to another firm requested' }] : []), ...p.activity];
+    return { summary: p.summary, accounts: p.accounts || [], lots: p.lots, activity, products: p.products };
+  }
+  if (section === 'dates') return { key_dates: p.key_dates };
+  if (section === 'messages') return { rm: p.rm, messages: p.messages.map((m) => ({ ...m, body: stripSignature(m.body) })) };
+  return null;
 }
 export function clientAppDemo(user, id, { holdout, reset }) {
   const app = appStateW(id);
-  if (reset) { app.continued = false; app.events = []; app.holdout_demo = false; }
+  if (reset) Object.assign(app, APP_BLANK());
   if (typeof holdout === 'boolean') app.holdout_demo = holdout;
   saveState();
   log(user, reset ? 'Client app: demo reset' : `Client app: holdout demo switch ${holdout ? 'on' : 'off'}`, { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: 'Client app simulation' });

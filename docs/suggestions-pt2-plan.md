@@ -120,13 +120,13 @@ Each item below gets a test:
 - **Assumption labels:** EV figures carry an "ASSUMPTION" tag and link to the method, because most lift values are assumptions.
 - **Flag the lift label** for the data owner. In the "why" view, `lift_source` reads "holdout minus offered", which may be reversed.
 - **A demo script page** (`docs/demo-script.md`) for the presentation:
-  1. Demo client: Vikram Cook (C123457, rank 2, RM Pamela Montgomery, RM014), English-speaking, offered concentrated stock planning with a Northgate advisor (about $98 a year expected value). Pamela and Vikram have their own demo sign-ins; Vikram's opens the client portal, never the workspace.
+  1. Demo client: Vikram Cook (C123457, rank 2, 73 points, RM Pamela Montgomery, RM014), English-speaking, email queue, not escalated, not in the holdout, offered concentrated stock planning with a Northgate advisor (+$97.81 a year expected value). The highest-ranked English client with a product offer; Luis (rank 1, +$106) is the alternative with a Spanish note. Pamela and Vikram have their own demo sign-ins; Vikram's opens the client portal, never the workspace.
   2. Pamela opens Vikram's offer on Offers: it needs a Series 7/66 advisor, so she cannot approve it.
   3. Avery approves it on Offer approvals.
   4. Sign in as Vikram: on the Transfer page he clicks Transfer, the note appears, and he continues.
   5. Sign in as Pamela: Client view shows his clicks, and the audit log shows each step.
   Alternatives: Caleb Kelly (C112988, rank 15, Nikhil) for an offer the RM approves; Luis Hernandez (C107820, rank 1) shows the note in English with a switch to Spanish.
-  6. Contrast: Melissa Levy (C124294, rank 12, Pooja) has no product offer, so her transfer goes straight through.
+  6. Client view is only for clients with a product offer: a chosen product with a positive expected value. Clients with no offer (not worth it or not relevant) or with human review first have no Client view.
 - **A Referrals summary strip** for the advisor: open, urgent, sent to compliance and resolved this month.
 
 ## Open questions

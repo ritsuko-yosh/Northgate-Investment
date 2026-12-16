@@ -246,25 +246,32 @@ async function api(req, res, url, session) {
   // ---- the client portal (demo client sign-in) ----
   // A client reaches only their own Transfer page. The six checks run in code exactly as for the RM's client view;
   // the client gets back the note text and two buttons, in their own language, and nothing else.
-  const mPortal = p.match(/^\/api\/portal(?:\/(transfer|event))?$/);
+  const mPortal = p.match(/^\/api\/portal(?:\/(open|event|accounts|dates|messages))?$/);
   if (user.role === 'client') {
     if (!mPortal) return deny(res, 'A client signs in to the client portal only.');
     const id = user.client_id;
     const view = store.portalFor(user);
     if (!view) return send(res, 404, { error: 'Not found.' });
-    if (!mPortal[1]) return method === 'GET' ? send(res, 200, view) : send(res, 405, { error: 'Method not allowed' });
+    const part = mPortal[1];
+    if (!part) return method === 'GET' ? send(res, 200, view) : send(res, 405, { error: 'Method not allowed' });
+    if (['accounts', 'dates', 'messages'].includes(part)) {
+      if (method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+      const sec = store.portalSection(user, part);
+      return sec ? send(res, 200, sec) : send(res, 404, { error: 'Not found.' });
+    }
     if (method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
     const body = await readJson(req);
-    if (mPortal[1] === 'transfer') {
-      if (view.continued) return send(res, 200, { show: false, note: null, view });
-      store.clientAppEvent(user, id, 'tap_transfer');
+    if (part === 'open') {
+      // The client opened the Transfer page. The banner shows only when the six checks pass; the form never waits.
+      if (view.continued) return send(res, 200, { show: false, note: null });
+      store.clientAppEvent(user, id, 'open_transfer');
       const { show } = store.noteChecks(id);
       const note = show ? store.clientNote(id, 'client') : null;
       if (show) store.clientAppEvent(user, id, 'shown', note.language);
       return send(res, 200, { show, note });
     }
     const ev = String(body.event || '');
-    if (!['learn_more', 'dismiss', 'continue'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+    if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
     store.clientAppEvent(user, id, ev);
     return send(res, 200, { ok: true, view: store.portalFor(user) });
   }
@@ -435,18 +442,20 @@ async function api(req, res, url, session) {
   }
   // Client app simulation. The RM drives it for their own client; the auditor can look. The phone side receives
   // only the note text and two buttons, decided by the six checks in code.
-  const mApp = p.match(/^\/api\/client-app\/(C\d{6})(?:\/(transfer|event|demo))?$/);
+  const mApp = p.match(/^\/api\/client-app\/(C\d{6})(?:\/(open|event|demo))?$/);
   if (mApp) {
     if (!['manager', 'auditor'].includes(user.role)) return deny(res, 'Only the RM or the auditor can open the client view.');
     const [, id, action] = mApp;
     const view = store.clientAppFor(user, id);
     if (!view) return send(res, 404, { error: 'No client with that ID in your book.' });
+    if (!store.hasProductOffer(id)) return send(res, 409, { error: 'Client view is only for clients with a product offer: a chosen product with a positive expected value. This client has none, or needs human review first.' });
     if (!action && method === 'GET') return send(res, 200, view);
     if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
     if (user.role !== 'manager') return deny(res, 'The auditor can look at the client view but not drive it.');
     const body = await readJson(req);
-    if (action === 'transfer') {
-      store.clientAppEvent(user, id, 'tap_transfer');
+    if (action === 'open') {
+      if (view.submitted || view.continued) return send(res, 200, { show: false, note: null, checks: view.checks, view });
+      store.clientAppEvent(user, id, 'open_transfer');
       const { show, checks } = store.noteChecks(id);
       const lang = body.lang === 'client' ? 'client' : 'en';
       const note = show ? store.clientNote(id, lang) : null;
@@ -455,7 +464,7 @@ async function api(req, res, url, session) {
     }
     if (action === 'event') {
       const ev = String(body.event || '');
-      if (!['learn_more', 'dismiss', 'continue'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+      if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
       store.clientAppEvent(user, id, ev);
       return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
     }
