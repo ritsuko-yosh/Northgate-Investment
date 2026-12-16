@@ -620,7 +620,12 @@ await test('P12', 'The client signs in to the portal only', 'Vikram Cook (client
   const seen = await req(srv, 'GET', '/api/client-app/C123457', { cookie: pamela });
   must(['open_transfer', 'shown', 'continue', 'submit'].every((k) => seen.json.events.some((e) => e.event === k && /Vikram Cook \(client\)/.test(e.by))), "Pamela does not see Vikram's clicks");
   must((await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} })).json.show === false, 'banner shown after the transfer');
-  return '8 staff routes and the assistant 403; his accounts, dates and messages match his records with no staff fields; no banner before approval; Pamela 403, Avery approves; banner on page open with product, note and 2 buttons; Continue transfer hides it, Transfer still submits; Pamela sees his clicks';
+  // Demo restart: the client starts again on his own account only. The approval stays, so the banner shows again.
+  must((await req(srv, 'POST', '/api/portal/demo', { cookie: vik, body: {} })).status === 400, 'demo restart without reset accepted');
+  must((await req(srv, 'POST', '/api/portal/demo', { cookie: vik, body: { reset: true } })).json.view.continued === false, 'demo restart did not clear the transfer');
+  must((await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} })).json.show === true, 'banner missing after the demo restart');
+  must((await req(srv, 'POST', '/api/portal/demo', { cookie: pablo, body: { reset: true } })).status === 403, 'a manager used the client demo restart');
+  return '8 staff routes and the assistant 403; his accounts, dates and messages match his records with no staff fields; no banner before approval; Pamela 403, Avery approves; banner on page open with product, note and 2 buttons; Continue transfer hides it, Transfer still submits; Pamela sees his clicks; Restart demo clears only his own walkthrough';
 });
 
 // ---------------- Dominic's 15-test log (Tests/test_log_15.csv, Dec 14) ----------------

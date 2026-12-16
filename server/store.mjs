@@ -566,10 +566,10 @@ export function portalSection(user, section) {
   if (section === 'accounts') {
     const app = appState(user.client_id);
     const sub = app.events.filter((e) => e.event === 'submit').at(-1);
-    const activity = [...(sub ? [{ date: sub.ts.slice(0, 10), text: 'Transfer of shares to another firm requested' }] : []), ...p.activity];
-    return { summary: p.summary, accounts: p.accounts || [], lots: p.lots, activity, products: p.products };
+    const activity = [...(sub ? [{ date: sub.ts.slice(0, 10), ts: sub.ts, text: 'Transfer of shares to another firm requested' }] : []), ...p.activity];
+    return { as_of: AS_OF, summary: p.summary, accounts: p.accounts || [], lots: p.lots, activity, products: p.products };
   }
-  if (section === 'dates') return { key_dates: p.key_dates };
+  if (section === 'dates') return { as_of: AS_OF, key_dates: p.key_dates };
   if (section === 'messages') return { rm: p.rm, messages: p.messages.map((m) => ({ ...m, body: stripSignature(m.body) })) };
   return null;
 }
