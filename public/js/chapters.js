@@ -1,6 +1,6 @@
 // The home page as six chapters: the page colour follows the story (obsidian, deep emerald, ivory paper,
 // obsidian), a rail on the left names where you are, the hero figures count up once, Luis's score adds up
-// beside his signals, and the five steps of the monthly run fill a gold track.
+// beside his signals, and the six steps of the monthly run fill a gold track.
 const root = document.documentElement;
 const REDUCE = root.dataset.motion === 'off';
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -94,7 +94,7 @@ function tallyFrame(dt) {
   totalEl.textContent = String(Math.round(shown));
 }
 
-// ---- the track: on wide screens Meet NorthGate holds for a screen while the five steps fill in
+// ---- the track: on wide screens Meet NorthGate holds for a screen while the six steps fill in
 function trackFrame() {
   if (!track || REDUCE) return;
   let p;
