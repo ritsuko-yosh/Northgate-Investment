@@ -847,6 +847,31 @@ ol.trail li .muted { font-size: 12px; }
 .pt-qual { margin: 36px 0 0; }
 .pt-qual h2 { font-size: 26px; }
 .pt-ok { font-weight: 600; color: var(--brand); }
+/* A picture on every band, from the RM workspace set, on a light tile that sits on the band's bottom edge. */
+.pt-wrap.pt-has-art { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; padding-bottom: 0; }
+.pt-has-art .pt-bandtext { padding-bottom: 42px; }
+.pt-art { display: block; background: var(--panel-2); border-radius: 22px 22px 0 0; padding: 18px 24px 0; line-height: 0; }
+.pt-art img { display: block; width: 200px; height: 190px; object-fit: contain; object-position: bottom; transition: transform .5s var(--ease); }
+.pt-art.wide img { width: 330px; height: 220px; }
+.pt-art:hover img { transform: translateY(-4px) scale(1.02); }
+.pt-band-transfer .pt-wrap.pt-has-art { padding-bottom: 0; }
+.pt-band-transfer .pt-has-art .pt-bandtext { padding-bottom: 28px; }
+.pt-band-transfer .pt-art img { width: 150px; height: 120px; }
+/* How a transfer works, under the form. */
+.pt-how { margin-top: 30px; background: var(--panel); border-radius: 20px; padding: 26px 28px 28px; }
+.pt-how h2 { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.1; margin: 0 0 18px; }
+.pt-steps-grid { grid-template-columns: 1fr 1fr; gap: 20px 28px; }
+.pt-ask { margin-top: 18px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; background: var(--panel-2); border-radius: 20px; padding: 22px 26px; }
+.pt-ask .pt-av { margin: 0; width: 54px; height: 54px; font-size: 22px; }
+.pt-ask b { display: block; font-size: 18px; }
+.pt-ask span:not(.pt-av) { display: block; font-size: 15px; color: var(--ink-2); line-height: 1.45; }
+.pt-ask .pt-call { margin: 0; }
+/* The form column can be narrow (a small window, a side pane): the card and the steps follow its width, not the screen's. */
+.pt-tx-main { container: txmain / inline-size; min-width: 0; }
+@container txmain (max-width: 560px) { .pt-ask { grid-template-columns: auto minmax(0, 1fr); } .pt-ask .pt-call { grid-column: 2; justify-self: start; } .pt-steps-grid { grid-template-columns: 1fr; } }
+@container txmain (max-width: 380px) { .pt-ask { grid-template-columns: 1fr; } .pt-ask .pt-call { grid-column: 1; } }
+@media (max-width: 860px) { .pt-steps-grid { grid-template-columns: 1fr; } .pt-art img { width: 150px; height: 140px; } .pt-art.wide img { width: 220px; height: 150px; } }
+@media (max-width: 640px) { .pt-wrap.pt-has-art { display: block; padding-bottom: 34px; } .pt-has-art .pt-bandtext, .pt-band-transfer .pt-has-art .pt-bandtext { padding-bottom: 0; } .pt-art { display: none; } }
 @media (max-width: 860px) { .pt-done .pt-facts { grid-template-columns: 1fr 1fr; } .pt-steps-row { grid-template-columns: 1fr; } .pt-site .pt-guides { grid-template-columns: 1fr; } }
 
 /* Motion: parts rise in turn; the account bar wipes in. Transform and opacity only, plus one clip. */

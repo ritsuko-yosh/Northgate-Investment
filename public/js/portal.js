@@ -63,9 +63,13 @@ const daysBetween = (a, b) => Math.round((new Date(b.slice(0, 10) + 'T12:00:00')
 const motionOn = () => !document.documentElement.classList.contains('rm');
 
 // Every page: the portal bar, a dark band with the page title, then the page. Parts rise in one after another.
-function frame(page, band, body) {
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+// One picture per page, from the same set as the RM workspace. Decorative, so alt="".
+const ART = { accounts: ['equity-review', 'wide'], dates: ['key-dates', ''], messages: ['advisor', ''], transfer: ['transfer', ''], guides: ['portfolio', ''], done: ['approval', ''] };
+function frame(page, band, body, artKey = page) {
+  const [art, shape] = ART[artKey] || [];
   screen.innerHTML = `<header class="cv-head"><b>Northgate</b><nav aria-label="Portal">${PAGES.map(([k, n]) => `<a href="#${k}"${k === page ? ' class="on" aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><span class="cv-who">Hi, ${esc(ME.first_name)}</span></header>
-    <section class="pt-band pt-band-${page}"><div class="pt-wrap">${band}</div></section><main class="cv-main" id="pt-main">${body}</main>`;
+    <section class="pt-band pt-band-${page}"><div class="pt-wrap${art ? ' pt-has-art' : ''}"><div class="pt-bandtext">${band}</div>${art ? `<span class="pt-art ${shape}"><img src="/assets/art/${art}.webp" alt="" width="${shape ? 360 : 240}" height="240"></span>` : ''}</div></section><main class="cv-main" id="pt-main">${body}</main>`;
   screen.querySelectorAll('[data-rise]').forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8)));
   screen.querySelectorAll('[data-w]').forEach((el) => el.style.setProperty('--w', `${el.dataset.w}%`));
   screen.querySelectorAll('[data-count]').forEach(countUp);
@@ -89,7 +93,7 @@ async function accounts() {
     s.cash_usd ? ['Cash', s.cash_usd, 'ready to use', 'cash'] : null,
   ].filter(Boolean);
   const tot = parts.reduce((n, x) => n + x[1], 0);
-  const band = `<h1>Your accounts</h1><div class="pt-total"><span>Total account value</span><b data-count="${s.total_usd}">${usd(s.total_usd)}</b>
+  const band = `<h1>${greet()}, ${esc(ME.first_name)}.</h1><p class="pt-sub">Here is your Northgate stock plan account.</p><div class="pt-total"><span>Total account value</span><b data-count="${s.total_usd}">${usd(s.total_usd)}</b>
     <small>${s.price_usd ? `${esc(s.employer_name || 'Employer')} shares at ${usd(s.price_usd)} · ` : ''}Values as of ${day(a.as_of)}</small></div>`;
   const mix = parts.length ? sec('What makes up your account', `<div class="pt-bar" role="img" aria-label="${parts.map((x) => `${x[0]} ${pct(x[1], tot)}%`).join(', ')}">${parts.map((x) => `<span class="${x[3]}" data-w="${((x[1] / tot) * 100).toFixed(2)}"></span>`).join('')}</div>
     <ul class="pt-legend">${parts.map((x) => `<li><i class="${x[3]}" aria-hidden="true"></i><span>${esc(x[0])}</span><b>${usd(x[1])}</b><small>${esc(x[2])} · ${pct(x[1], tot)}%</small></li>`).join('')}</ul>`) : '';
@@ -140,12 +144,13 @@ function qualTable(a, asOf) {
     </tbody></table></div></section>`;
 }
 
+const initials = (n) => String(n || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const tel = (p) => `<a class="pt-call" href="tel:${esc(p.replace(/[^\d+]/g, ''))}">Call ${esc(p)}</a>`;
 async function messages() {
   const m = await api('/api/portal/messages');
   const list = [...m.messages].reverse();
-  const initials = (n) => String(n || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const rm = m.rm?.name ? `<aside class="pt-rm" data-rise><span class="pt-av" aria-hidden="true">${esc(initials(m.rm.name))}</span><span>Your relationship manager</span><b>${esc(m.rm.name)}</b>
-    ${m.rm.phone ? `<a class="pt-call" href="tel:${esc(m.rm.phone.replace(/[^\d+]/g, ''))}">Call ${esc(m.rm.phone)}</a>` : ''}<p class="pt-small">Messages are read-only in this demo portal.</p></aside>` : '';
+    ${m.rm.phone ? tel(m.rm.phone) : ''}<p class="pt-small">Messages are read-only in this demo portal.</p></aside>` : '';
   frame('messages', `<h1>Messages</h1><p class="pt-sub">Your conversations with Northgate, oldest first.</p>`,
     `<div class="pt-split pt-split-r"><div>${list.length ? `<ol class="pt-msgs">${list.map((x) => `<li class="${x.dir === 'inbound' ? 'me' : 'us'}" data-rise><span>${esc(x.dir === 'inbound' ? 'You' : x.who)} · ${esc(x.channel)} · ${day(x.ts)}</span>${x.subject ? `<b>${esc(x.subject)}</b>` : ''}<p>${esc(x.body)}</p></li>`).join('')}</ol>` : '<p>No messages yet.</p>'}</div>${rm}</div>`);
 }
@@ -182,19 +187,23 @@ function transferSide(a) {
   ].filter(Boolean);
   return `<aside class="pt-tx-side">
     ${rows.length ? `<section class="pt-aside" data-rise><h2>What you could move</h2><ul class="pt-move">${rows.map(([k, n, v]) => `<li><span>${esc(k)}${n ? `<small>${esc(n)}</small>` : ''}</span><b>${v}</b></li>`).join('')}<li class="tot"><span>Total</span><b>${usd(s.total_usd)}</b></li></ul></section>` : ''}
-    <section class="pt-aside" data-rise><h2>How a transfer works</h2><ol class="pt-steps">
-      <li><b>Open an account at the other firm.</b><span>It needs to be able to hold shares.</span></li>
-      <li><b>The other firm sends the request.</b><span>It asks for your Northgate account number and a recent statement.</span></li>
-      <li><b>Northgate moves your shares and cash.</b><span>Most transfers between firms finish within about a week.</span></li>
-      <li><b>Your records go with them.</b><span>Cost basis and purchase dates move with the shares.</span></li></ol></section>
     <section class="pt-aside" data-rise><h2>Good to know</h2><ul class="pt-know">
       <li>Moving shares does not sell them, so a transfer on its own is generally not a taxable sale.</li>
       ${s.next_espp_qualifying_date ? `<li>Your ESPP lots keep their purchase dates, so their qualifying dates stay the same. The next one is ${day(s.next_espp_qualifying_date)}.</li>` : ''}
       <li>You can still call your relationship manager with any question, before or after you move.</li></ul>
       <p class="pt-small">${esc(DISCLAIMER)}</p></section></aside>`;
 }
+// How a transfer works sits under the form, in a 2 by 2 grid, so the form column is as full as the side column.
+const HOW_TX = `<section class="pt-how" data-rise><h2>How a transfer works</h2><ol class="pt-steps pt-steps-grid">
+      <li><b>Open an account at the other firm.</b><span>It needs to be able to hold shares.</span></li>
+      <li><b>The other firm sends the request.</b><span>It asks for your Northgate account number and a recent statement.</span></li>
+      <li><b>Northgate moves your shares and cash.</b><span>Most transfers between firms finish within about a week.</span></li>
+      <li><b>Your records go with them.</b><span>Cost basis and purchase dates move with the shares.</span></li></ol></section>`;
 const BAND_TX = '<h1>Transfer shares to another firm</h1><p class="pt-sub">Move shares and cash from your Northgate stock plan account to an account at another firm.</p>';
-function transferForm(a, note) {
+// The client's own relationship manager, under the steps: someone to ask before moving.
+const askRm = (rm) => (rm?.name ? `<section class="pt-ask" data-rise><span class="pt-av" aria-hidden="true">${esc(initials(rm.name))}</span>
+    <div><b>Questions before you move?</b><span>${esc(rm.name)}, your relationship manager, can talk it through with you.</span></div>${rm.phone ? tel(rm.phone) : ''}</section>` : '');
+function transferForm(a, note, rm) {
   const s = a?.summary || {};
   // The banner spans the page above the form, so the Transfer button stays on the first screen.
   return `${note}<div class="pt-tx"><div class="pt-tx-main">
@@ -202,7 +211,7 @@ function transferForm(a, note) {
     <div class="cv-fields" data-rise><label>Receiving firm<input type="text" id="pt-firm" maxlength="60" autocomplete="off" placeholder="Name of the other firm"></label>
     <label>What to move<select id="pt-what">${CHOICES(s).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></label></div>
     <div class="pt-go" data-rise><button class="cv-go" type="submit">Transfer</button><span class="pt-small">Demo: nothing is sent to any firm.</span></div></form>
-    </div>${transferSide(a)}</div>`;
+    ${HOW_TX}${askRm(rm)}</div>${transferSide(a)}</div>`;
 }
 function transferDone(a) {
   const s = a?.summary || {};
@@ -214,11 +223,11 @@ function transferDone(a) {
     `<div class="pt-done" data-rise><span class="pt-check" aria-hidden="true">✓</span><div>
       <dl class="pt-facts"><div><dt>Requested</dt><dd>${sub ? when(sub) : 'Today'}</dd></div><div><dt>To</dt><dd>${esc(req.firm || 'The other firm')}</dd></div><div><dt>What</dt><dd>${esc(what)}</dd></div><div><dt>Status</dt><dd>Requested</dd></div></dl>
       <h2>What happens next</h2><ol class="pt-steps pt-steps-row"><li><b>The other firm confirms your details.</b></li><li><b>Northgate moves your shares and cash.</b><span>Most transfers finish within about a week.</span></li><li><b>The shares appear in your new account.</b></li></ol>
-      <div class="pt-actions"><a class="btn btn-dark" href="#accounts">Go to Accounts</a><button class="btn" type="button" data-act="restart">Restart the demo</button></div></div></div>`);
+      <div class="pt-actions"><a class="btn btn-dark" href="#accounts">Go to Accounts</a><button class="btn" type="button" data-act="restart">Restart the demo</button></div></div></div>`, 'done');
 }
 async function transfer() {
   ME = await api('/api/portal');
-  const a = await api('/api/portal/accounts').catch(() => null);
+  const [a, m] = await Promise.all([api('/api/portal/accounts').catch(() => null), api('/api/portal/messages').catch(() => null)]);
   if (ME.continued) return transferDone(a);
   // Ask first, then paint the banner and the form together, so nothing moves under the client's finger.
   // If the check fails for any reason, the form shows on its own: the note never holds up a transfer.
@@ -226,7 +235,7 @@ async function transfer() {
   try { r = await post('/api/portal/open'); } catch { /* form only */ }
   if (location.hash.replace('#', '') !== 'transfer') return;
   NOTE = r.show ? r.note : null;
-  frame('transfer', BAND_TX, transferForm(a, NOTE ? banner(NOTE) : ''));
+  frame('transfer', BAND_TX, transferForm(a, NOTE ? banner(NOTE) : '', m?.rm));
 }
 async function restartDemo() {
   try { await post('/api/portal/demo', { reset: true }); sessionStorage.removeItem('pt_tx'); toast('Demo restarted.'); } catch (x) { return toast(x.message); }
