@@ -16,7 +16,7 @@ async function post(url, body) {
 }
 
 // Already signed in? Go straight to the workspace.
-fetch('/api/me').then((r) => { if (r.ok) location.replace('/app/'); }).catch(() => {});
+fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) location.replace(j.user.role === 'client' ? '/portal/' : '/app/'); }).catch(() => {});
 
 // ---------- headline rises word by word ----------
 if (MOTION) {
@@ -167,7 +167,7 @@ $('step-2').addEventListener('submit', async (e) => {
   if (btn.disabled) return;
   busy(btn, true);
   try {
-    await post('/api/auth/verify', { challenge, code: code() });
+    const signed = await post('/api/auth/verify', { challenge, code: code() });
     clearInterval(timer);
     setStep(3);
     steps[2].classList.add('done');
@@ -175,7 +175,8 @@ $('step-2').addEventListener('submit', async (e) => {
     $('step-3').focus();
     const next = new URLSearchParams(location.search).get('next');
     await wait(MOTION ? 900 : 200);
-    location.replace(next && next.startsWith('/app/') ? next : '/app/');
+    if (signed.user.role === 'client') location.replace('/portal/');
+    else location.replace(next && next.startsWith('/app/') ? next : '/app/');
   } catch (err) {
     $('err-2').textContent = err.message;
     $('otp').classList.add('bad');

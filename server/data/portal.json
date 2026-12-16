@@ -1,0 +1,324 @@
+{
+ "version": 1,
+ "note": "Synthetic class data. Client-facing account facts only, one client per sign-in.",
+ "clients": {
+  "C123457": {
+   "lots": [
+    {
+     "type": "ESPP",
+     "date": "2021-06-30",
+     "shares": 105,
+     "cost_basis_per_share_usd": 23.94,
+     "market_value_usd": 7371,
+     "qualifying_date": "2023-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2021-12-31",
+     "shares": 141,
+     "cost_basis_per_share_usd": 23.98,
+     "market_value_usd": 9898.2,
+     "qualifying_date": "2023-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2022-06-30",
+     "shares": 131,
+     "cost_basis_per_share_usd": 27.09,
+     "market_value_usd": 9196.2,
+     "qualifying_date": "2024-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2022-12-30",
+     "shares": 193,
+     "cost_basis_per_share_usd": 20.4,
+     "market_value_usd": 13548.6,
+     "qualifying_date": "2024-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2023-06-30",
+     "shares": 63,
+     "cost_basis_per_share_usd": 23.89,
+     "market_value_usd": 4422.6,
+     "qualifying_date": "2025-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2023-12-29",
+     "shares": 136,
+     "cost_basis_per_share_usd": 28.3,
+     "market_value_usd": 9547.2,
+     "qualifying_date": "2025-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2024-06-28",
+     "shares": 67,
+     "cost_basis_per_share_usd": 34.84,
+     "market_value_usd": 4703.4,
+     "qualifying_date": "2026-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2024-12-31",
+     "shares": 28,
+     "cost_basis_per_share_usd": 57.63,
+     "market_value_usd": 1965.6,
+     "qualifying_date": "2026-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2025-06-30",
+     "shares": 149,
+     "cost_basis_per_share_usd": 38.25,
+     "market_value_usd": 10459.8,
+     "qualifying_date": "2027-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2025-12-31",
+     "shares": 110,
+     "cost_basis_per_share_usd": 53.85,
+     "market_value_usd": 7722,
+     "qualifying_date": "2027-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2026-06-30",
+     "shares": 89,
+     "cost_basis_per_share_usd": 65.82,
+     "market_value_usd": 6247.8,
+     "qualifying_date": "2028-01-01"
+    },
+    {
+     "type": "RSU",
+     "date": "2020-08-17",
+     "shares": 422,
+     "cost_basis_per_share_usd": 29.29,
+     "market_value_usd": 29624.4,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2021-03-15",
+     "shares": 333,
+     "cost_basis_per_share_usd": 25.85,
+     "market_value_usd": 23376.6,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2022-03-15",
+     "shares": 415,
+     "cost_basis_per_share_usd": 34.13,
+     "market_value_usd": 29133,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2023-03-15",
+     "shares": 730,
+     "cost_basis_per_share_usd": 52.77,
+     "market_value_usd": 51246,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2024-03-15",
+     "shares": 425,
+     "cost_basis_per_share_usd": 65.92,
+     "market_value_usd": 29835,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2025-03-17",
+     "shares": 96,
+     "cost_basis_per_share_usd": 78.58,
+     "market_value_usd": 6739.2,
+     "qualifying_date": null
+    }
+   ],
+   "activity": [
+    {
+     "date": "2026-09-25",
+     "text": "ESPP contributions refunded: $2,318.17"
+    },
+    {
+     "date": "2026-06-30",
+     "text": "ESPP purchase: 90 shares at $65.82"
+    },
+    {
+     "date": "2025-12-31",
+     "text": "ESPP purchase: 110 shares at $53.85"
+    },
+    {
+     "date": "2025-06-30",
+     "text": "ESPP purchase: 156 shares at $38.25"
+    },
+    {
+     "date": "2024-12-31",
+     "text": "ESPP purchase: 103 shares at $57.63"
+    },
+    {
+     "date": "2024-06-28",
+     "text": "ESPP purchase: 171 shares at $34.84"
+    },
+    {
+     "date": "2023-12-29",
+     "text": "ESPP purchase: 211 shares at $28.30"
+    },
+    {
+     "date": "2023-06-30",
+     "text": "ESPP purchase: 250 shares at $23.89"
+    },
+    {
+     "date": "2022-12-30",
+     "text": "ESPP purchase: 292 shares at $20.40"
+    },
+    {
+     "date": "2022-06-30",
+     "text": "ESPP purchase: 220 shares at $27.09"
+    },
+    {
+     "date": "2021-12-31",
+     "text": "ESPP purchase: 249 shares at $23.98"
+    },
+    {
+     "date": "2021-06-30",
+     "text": "ESPP purchase: 249 shares at $23.94"
+    }
+   ],
+   "key_dates": [
+    {
+     "date": "2027-01-01",
+     "what": "ESPP qualifying date (earliest lot not yet qualified)"
+    }
+   ],
+   "messages": [
+    {
+     "id": "M00040144",
+     "ts": "2026-10-15 19:30:19",
+     "dir": "outbound",
+     "who": "Joyce C.",
+     "channel": "chat",
+     "subject": "",
+     "body": "You're welcome! Is there anything else I can help with today?"
+    },
+    {
+     "id": "M00040143",
+     "ts": "2026-10-15 19:30:00",
+     "dir": "inbound",
+     "who": "Vikram Cook",
+     "channel": "chat",
+     "subject": "",
+     "body": "awesome, thank you"
+    },
+    {
+     "id": "M00040142",
+     "ts": "2026-10-15 19:28:21",
+     "dir": "outbound",
+     "who": "Joyce C.",
+     "channel": "chat",
+     "subject": "",
+     "body": "Got it. The transfer is started by the firm you're moving to (E*TRADE) - they'll need your Northgate account number and a recent statement. Shares move with their cost basis through ACATS, usually in 5-7 business days. Unvested awards and SARs can't be transferred."
+    },
+    {
+     "id": "M00040141",
+     "ts": "2026-10-15 19:25:50",
+     "dir": "inbound",
+     "who": "Vikram Cook",
+     "channel": "chat",
+     "subject": "",
+     "body": "It's just simpler to have one login for everything. I'm transferring out - E*TRADE is handling it on thier side. By the way, does the cost basis transfer too or do I'll need to send that separately?"
+    },
+    {
+     "id": "M00040140",
+     "ts": "2026-10-15 19:24:17",
+     "dir": "outbound",
+     "who": "Joyce C.",
+     "channel": "chat",
+     "subject": "",
+     "body": "Hi Vikram, this is Joyce. I can help with that - give me just a moment to pull up your account."
+    },
+    {
+     "id": "M00040139",
+     "ts": "2026-10-15 19:16:05",
+     "dir": "inbound",
+     "who": "Vikram Cook",
+     "channel": "chat",
+     "subject": "",
+     "body": "yes"
+    },
+    {
+     "id": "M00040138",
+     "ts": "2026-10-15 19:15:43",
+     "dir": "outbound",
+     "who": "Virtual Assistant",
+     "channel": "chat",
+     "subject": "",
+     "body": "Transfers to another firm are started by the receiving firm. You'll need your Northgate account number and a recent statement. Would you like to chat with a representative?"
+    },
+    {
+     "id": "M00040137",
+     "ts": "2026-10-15 19:15:40",
+     "dir": "inbound",
+     "who": "Vikram Cook",
+     "channel": "chat",
+     "subject": "",
+     "body": "how do i transfer my stock to another broker"
+    },
+    {
+     "id": "M00040136",
+     "ts": "2026-10-15 19:14:48",
+     "dir": "outbound",
+     "who": "Virtual Assistant",
+     "channel": "chat",
+     "subject": "",
+     "body": "Welcome back. I'm a virtual assistant - type your question below or choose a topic."
+    }
+   ],
+   "rm": {
+    "name": "Pamela Montgomery",
+    "phone": "(800) 555-0113"
+   },
+   "products": {
+    "has": [
+     "stock_plan"
+    ],
+    "not_held": [
+     "401k",
+     "rollover_ira",
+     "roth_ira",
+     "brokerage",
+     "hsa",
+     "529",
+     "cash_mgmt",
+     "credit_card"
+    ]
+   },
+   "summary": {
+    "employer_name": "Wrenfield Hospitality",
+    "price_usd": 70.2,
+    "rsu_shares": 2421,
+    "rsu_value_usd": 169954.2,
+    "espp_shares": 1212,
+    "espp_value_usd": 85082.4,
+    "cash_usd": 56028.17,
+    "total_usd": 311064.77,
+    "cost_basis_usd": 149376.38,
+    "unrealized_gain_usd": 105660.22,
+    "next_espp_qualifying_date": "2027-01-01"
+   },
+   "accounts": [
+    {
+     "product_name": "Northgate Stock Plan Services account",
+     "open_date": "2020-07-22",
+     "balance_usd": 311064.77
+    }
+   ]
+  }
+ }
+}

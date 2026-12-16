@@ -1,12 +1,14 @@
 {
-  "note": "Demo directory for the class prototype. Fictional people. In production, users and roles come from the firm's identity provider.",
+  "note": "Demo directory for the class prototype. Fictional people. In production, staff users and roles come from the firm's identity provider, and clients sign in to the client portal separately.",
   "users": [
     { "username": "pablo.spencer", "name": "Pablo Spencer", "role": "manager", "rm_id": "RM018", "photo": "/assets/rm_avatar.jpg" },
     { "username": "jun.hussain", "name": "Jun Hussain", "role": "manager", "rm_id": "RM061", "photo": "/assets/rm_RM061.jpg" },
     { "username": "nikhil.bailey", "name": "Nikhil Bailey", "role": "manager", "rm_id": "RM017", "photo": "/assets/rm_RM017.jpg" },
     { "username": "pooja.lawson", "name": "Pooja Lawson", "role": "manager", "rm_id": "RM051", "photo": "/assets/rm_RM051.jpg" },
-    { "username": "avery.brooks", "name": "Avery Brooks", "role": "advisor", "referrals_from": ["RM018", "RM061"] },
-    { "username": "rowan.ellis", "name": "Rowan Ellis", "role": "auditor" },
-    { "username": "casey.morgan", "name": "Casey Morgan", "role": "admin" }
+    { "username": "pamela.montgomery", "name": "Pamela Montgomery", "role": "manager", "rm_id": "RM014", "photo": "/assets/people/pamela.jpg" },
+    { "username": "avery.brooks", "name": "Avery Brooks", "role": "advisor", "referrals_from": ["RM018", "RM061", "RM017", "RM014"], "photo": "/assets/people/avery.jpg" },
+    { "username": "rowan.ellis", "name": "Rowan Ellis", "role": "auditor", "photo": "/assets/people/rowan.jpg" },
+    { "username": "casey.morgan", "name": "Casey Morgan", "role": "admin", "photo": "/assets/people/casey.jpg" },
+    { "username": "vikram.cook", "name": "Vikram Cook", "role": "client", "client_id": "C123457", "photo": "/assets/people/vikram.jpg" }
   ]
 }

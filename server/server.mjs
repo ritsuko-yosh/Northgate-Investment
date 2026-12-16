@@ -243,6 +243,40 @@ async function api(req, res, url, session) {
     return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo() });
   }
 
+  // ---- the client portal (demo client sign-in) ----
+  // A client reaches only their own Transfer page. The six checks run in code exactly as for the RM's client view;
+  // the client gets back the note text and two buttons, in their own language, and nothing else.
+  const mPortal = p.match(/^\/api\/portal(?:\/(open|event|accounts|dates|messages))?$/);
+  if (user.role === 'client') {
+    if (!mPortal) return deny(res, 'A client signs in to the client portal only.');
+    const id = user.client_id;
+    const view = store.portalFor(user);
+    if (!view) return send(res, 404, { error: 'Not found.' });
+    const part = mPortal[1];
+    if (!part) return method === 'GET' ? send(res, 200, view) : send(res, 405, { error: 'Method not allowed' });
+    if (['accounts', 'dates', 'messages'].includes(part)) {
+      if (method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+      const sec = store.portalSection(user, part);
+      return sec ? send(res, 200, sec) : send(res, 404, { error: 'Not found.' });
+    }
+    if (method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req);
+    if (part === 'open') {
+      // The client opened the Transfer page. The banner shows only when the six checks pass; the form never waits.
+      if (view.continued) return send(res, 200, { show: false, note: null });
+      store.clientAppEvent(user, id, 'open_transfer');
+      const { show } = store.noteChecks(id);
+      const note = show ? store.clientNote(id, 'client') : null;
+      if (show) store.clientAppEvent(user, id, 'shown', note.language);
+      return send(res, 200, { show, note });
+    }
+    const ev = String(body.event || '');
+    if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+    store.clientAppEvent(user, id, ev);
+    return send(res, 200, { ok: true, view: store.portalFor(user) });
+  }
+  if (mPortal) return deny(res, 'The client portal is for clients.');
+
   // ---- assistant: questions only, never actions. Auditors may ask too. ----
   if (p.startsWith('/api/assistant') && !['manager', 'auditor'].includes(user.role)) return deny(res);
   if (p === '/api/assistant' && method === 'POST') {
@@ -283,7 +317,7 @@ async function api(req, res, url, session) {
   if (p === '/api/overview' && method === 'GET') {
     if (!['manager', 'auditor'].includes(user.role)) return deny(res);
     const book = store.bookFor(user);
-    const today = book.filter((b) => b.on_today_list).sort((a, b) => b.score - a.score);
+    const today = book.filter((b) => b.on_today_list).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.score - a.score);
     const queues = {};
     for (const b of book) queues[b.queue] = (queues[b.queue] || 0) + 1;
     const buckets = [[0, 20], [20, 40], [40, 59], [59, 70], [70, 101]].map(([lo, hi]) => ({ range: hi > 100 ? `${lo}+` : `${lo}–${hi - 1}`, count: book.filter((b) => b.score >= lo && b.score < hi).length }));
@@ -381,6 +415,90 @@ async function api(req, res, url, session) {
       digestSent.delete(user.username);
       return send(res, 502, { error: `n8n could not send it (${e.code || 'error'}). In n8n, connect Gmail in "NorthGate notices" and publish it.` });
     }
+  }
+  // Product offers, staff side. The offer file stays on the server; each user gets only the offers in their scope.
+  if (p === '/api/offers' && method === 'GET') {
+    if (user.role === 'admin') return deny(res, 'Admins do not see client data.');
+    return send(res, 200, { offers: store.offerQueue(user) });
+  }
+  const mOff = p.match(/^\/api\/offers\/(C\d{6})(?:\/(decision))?$/);
+  if (mOff) {
+    if (user.role === 'admin') return deny(res, 'Admins do not see client data.');
+    const [, id, action] = mOff;
+    const offer = store.offerFor(user, id);
+    if (!offer) return send(res, 404, { error: 'No offer plan for that client in your scope.' });
+    if (!action && method === 'GET') return send(res, 200, offer);
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    if (offer.kind !== 'offer') return send(res, 400, { error: 'There is no product offer to approve for this client.' });
+    if (!store.canDecideOffer(user, id)) return deny(res, offer.approver === 'advisor' ? 'Only the licensed advisor can approve this offer: it needs a Series 7 or 66 licence.' : "Only the client's RM can approve this offer.");
+    const body = await readJson(req);
+    const decision = String(body.decision || '');
+    if (!['approve', 'reject'].includes(decision)) return send(res, 400, { error: 'Approve or reject.' });
+    const reason = String(body.reason ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, 400);
+    if (decision === 'reject' && !reason) return send(res, 400, { error: 'Say why the offer is rejected.' });
+    if (decision === 'approve' && offer.note?.second_check !== 'PASS') return send(res, 400, { error: 'The in-app note has not passed the second check, so it cannot be approved.' });
+    store.offerDecide(user, id, decision, reason);
+    return send(res, 200, { ok: true, message: decision === 'approve' ? 'Offer approved. Saved to the audit log.' : 'Offer rejected. Saved to the audit log.', offer: store.offerFor(user, id) });
+  }
+  // Client app simulation. The RM drives it for their own client; the auditor can look. The phone side receives
+  // only the note text and two buttons, decided by the six checks in code.
+  const mApp = p.match(/^\/api\/client-app\/(C\d{6})(?:\/(open|event|demo))?$/);
+  if (mApp) {
+    if (!['manager', 'auditor'].includes(user.role)) return deny(res, 'Only the RM or the auditor can open the client view.');
+    const [, id, action] = mApp;
+    const view = store.clientAppFor(user, id);
+    if (!view) return send(res, 404, { error: 'No client with that ID in your book.' });
+    if (!store.hasProductOffer(id)) return send(res, 409, { error: 'Client view is only for clients with a product offer: a chosen product with a positive expected value. This client has none, or needs human review first.' });
+    if (!action && method === 'GET') return send(res, 200, view);
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    if (user.role !== 'manager') return deny(res, 'The auditor can look at the client view but not drive it.');
+    const body = await readJson(req);
+    if (action === 'open') {
+      if (view.submitted || view.continued) return send(res, 200, { show: false, note: null, checks: view.checks, view });
+      store.clientAppEvent(user, id, 'open_transfer');
+      const { show, checks } = store.noteChecks(id);
+      const lang = body.lang === 'client' ? 'client' : 'en';
+      const note = show ? store.clientNote(id, lang) : null;
+      if (show) store.clientAppEvent(user, id, 'shown', note.language);
+      return send(res, 200, { show, note, checks, view: store.clientAppFor(user, id) });
+    }
+    if (action === 'event') {
+      const ev = String(body.event || '');
+      if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+      store.clientAppEvent(user, id, ev);
+      return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
+    }
+    if (typeof body.holdout !== 'boolean' && body.reset !== true) return send(res, 400, { error: 'Send holdout true or false, or reset.' });
+    store.clientAppDemo(user, id, { holdout: body.holdout, reset: body.reset === true });
+    return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
+  }
+  // The licensed advisor's case page: only clients referred to this advisor, no drafts, no offers.
+  const mRef = p.match(/^\/api\/referrals\/(C\d{6})(?:\/(outcome|note))?$/);
+  if (mRef) {
+    if (user.role !== 'advisor') return deny(res, 'Only the licensed advisor a client was referred to can open the case.');
+    const [, id, action] = mRef;
+    const ref = store.referralFor(user, id);
+    if (!ref) return send(res, 404, { error: 'No referral with that ID for you.' });
+    if (!action && method === 'GET') {
+      store.log(user, 'Opened referral', { client_id: id, rm_id: ref.rm_id });
+      return send(res, 200, ref);
+    }
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req);
+    const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, max);
+    if (action === 'outcome') {
+      const key = String(body.outcome || '');
+      if (!store.REFERRAL_OUTCOMES[key]) return send(res, 400, { error: 'Pick an outcome: called client, resolved or sent to compliance.' });
+      const note = clean(body.note, 600);
+      if (key === 'compliance' && !note) return send(res, 400, { error: 'Say why this goes to compliance.' });
+      if (key === 'resolved' && !note) return send(res, 400, { error: 'Say how it was resolved.' });
+      store.referralOutcome(user, id, key, note);
+      return send(res, 200, { ok: true, message: `${store.REFERRAL_OUTCOMES[key].label}. Saved to the audit log.`, referral: store.referralFor(user, id) });
+    }
+    const text = clean(body.text, 600);
+    if (!text) return send(res, 400, { error: 'Write the note first.' });
+    store.referralNote(user, id, text);
+    return send(res, 200, { ok: true, message: 'Note saved.', referral: store.referralFor(user, id) });
   }
   const mWork = p.match(/^\/api\/clients\/(C\d{6})\/(note|followup|followup-done|call|contact-ok)$/);
   if (mWork && method === 'POST') {
