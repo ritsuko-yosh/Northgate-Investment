@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=46">
+<link rel="stylesheet" href="/css/site.css?v=47">
 <script src="/js/pref.js?v=2"></script>
 <script src="/js/boot.js?v=3"></script>
 <script src="/js/intro-gate.js?v=2"></script>
@@ -31,6 +31,7 @@
     <a href="#signals">The signals</a>
     <a href="#meet">How it works</a>
     <a href="#see-why">See a score</a>
+    <a href="/signin/?next=/app/%23offers">Offers</a>
     <a href="#guardrails">Guardrails</a>
   </nav>
   <button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Motion</button>
@@ -70,8 +71,8 @@
 <main>
   <section class="scene hero" id="top" data-field="obsidian" aria-labelledby="h-hero">
     <div class="hero-copy">
-      <h1 id="h-hero">When employees leave, their equity may&nbsp;follow.</h1>
-      <p class="lede reveal">NorthGate shows Northgate's relationship managers which former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
+      <h1 id="h-hero">44 clients may move $15.4 million within 90&nbsp;days. They already told&nbsp;us.</h1>
+      <p class="lede reveal">NorthGate, a tool for Northgate Investments, shows relationship managers which former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
       <div class="actions reveal">
         <a class="btn btn-primary" href="#see-why">Explore the demo</a>
         <a class="btn btn-quiet" href="#signals">See how it reads the signs</a>
@@ -113,7 +114,7 @@
           <li class="g-behavior" data-max="40" data-pts="34"><span>Behavior</span><span class="tbar"><i></i></span><output>34 / 40</output></li>
           <li class="g-relationship" data-max="20" data-pts="17"><span>Relationship</span><span class="tbar"><i></i></span><output>17 / 20</output></li>
         </ul>
-        <p class="tally-note">Points, not a probability. Python adds them up, and the account balance is never scored.</p>
+        <p class="tally-note">Points, not a probability. Python adds them up. Balance never decides who is called. It is used only to estimate an offer's value.</p>
       </aside>
     </div>
   </section>
@@ -128,6 +129,7 @@
           <li><img class="step-art" src="/assets/art/evidence.webp" alt="" width="627" height="627" loading="lazy"><b>Score</b><span>Who may leave, out of 100?</span></li>
           <li><img class="step-art" src="/assets/art/escalation.webp" alt="" width="627" height="627" loading="lazy"><b>Rank</b><span>Who do you call first?</span></li>
           <li><img class="step-art" src="/assets/art/outreach.webp" alt="" width="627" height="627" loading="lazy"><b>Draft</b><span>A reply in their language.</span></li>
+          <li><img class="step-art" src="/assets/art/portfolio.webp" alt="" width="627" height="627" loading="lazy"><b>Offer</b><span>The code picks the offer with the best value for this client.</span></li>
           <li><img class="step-art" src="/assets/art/approval.webp" alt="" width="627" height="627" loading="lazy"><b>Approve</b><span>A person says yes.</span></li>
         </ol>
         <div class="split reveal">
@@ -159,7 +161,7 @@
           <li class="part g-behavior"><span>Behavior</span><span class="track"><span class="fill f-behavior"></span></span><output>34 / 40</output></li>
           <li class="part g-relationship"><span>Relationship</span><span class="track"><span class="fill f-rel"></span></span><output>17 / 20</output></li>
         </ul>
-        <p class="pv-math">22 + 34 + 17 = 73, calculated in Python. Points, not a probability. Balance is never scored.</p>
+        <p class="pv-math">22 + 34 + 17 = 73, calculated in Python. Points, not a probability. Balance never decides who is called. It is used only to estimate an offer's value.</p>
 
         <div class="reasons">
           <details>
@@ -275,7 +277,7 @@ This message is for education only and is not financial, tax or legal advice.</d
   <p class="footer-name" aria-hidden="true">NorthGate</p>
   <div class="footer-row">
     <span>Equity retention for Northgate Investments. Class project · Synthetic data · Not financial advice.</span>
-    <span>Python scores. Claude reads and drafts. n8n runs the month. A person approves.</span>
+    <span>Python scores. Claude reads and drafts. A person approves. Every month n8n refreshes the list and managers are notified.</span>
   </div>
 </footer>
 
