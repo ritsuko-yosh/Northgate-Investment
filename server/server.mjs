@@ -243,6 +243,33 @@ async function api(req, res, url, session) {
     return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo() });
   }
 
+  // ---- the client portal (demo client sign-in) ----
+  // A client reaches only their own Transfer page. The six checks run in code exactly as for the RM's client view;
+  // the client gets back the note text and two buttons, in their own language, and nothing else.
+  const mPortal = p.match(/^\/api\/portal(?:\/(transfer|event))?$/);
+  if (user.role === 'client') {
+    if (!mPortal) return deny(res, 'A client signs in to the client portal only.');
+    const id = user.client_id;
+    const view = store.portalFor(user);
+    if (!view) return send(res, 404, { error: 'Not found.' });
+    if (!mPortal[1]) return method === 'GET' ? send(res, 200, view) : send(res, 405, { error: 'Method not allowed' });
+    if (method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req);
+    if (mPortal[1] === 'transfer') {
+      if (view.continued) return send(res, 200, { show: false, note: null, view });
+      store.clientAppEvent(user, id, 'tap_transfer');
+      const { show } = store.noteChecks(id);
+      const note = show ? store.clientNote(id, 'client') : null;
+      if (show) store.clientAppEvent(user, id, 'shown', note.language);
+      return send(res, 200, { show, note });
+    }
+    const ev = String(body.event || '');
+    if (!['learn_more', 'dismiss', 'continue'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+    store.clientAppEvent(user, id, ev);
+    return send(res, 200, { ok: true, view: store.portalFor(user) });
+  }
+  if (mPortal) return deny(res, 'The client portal is for clients.');
+
   // ---- assistant: questions only, never actions. Auditors may ask too. ----
   if (p.startsWith('/api/assistant') && !['manager', 'auditor'].includes(user.role)) return deny(res);
   if (p === '/api/assistant' && method === 'POST') {

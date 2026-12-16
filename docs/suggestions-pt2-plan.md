@@ -120,11 +120,12 @@ Each item below gets a test:
 - **Assumption labels:** EV figures carry an "ASSUMPTION" tag and link to the method, because most lift values are assumptions.
 - **Flag the lift label** for the data owner. In the "why" view, `lift_source` reads "holdout minus offered", which may be reversed.
 - **A demo script page** (`docs/demo-script.md`) for the presentation:
-  1. Demo client: Caleb Kelly (C112988, rank 15, Nikhil Bailey), the highest-ranked English speaker in the demo books with a product offer (a personal Northgate brokerage account). The demo is in English.
-  2. Nikhil approves the offer on Offers (it needs no licence, so the RM approves it).
-  3. In Client view, Caleb clicks Transfer and sees the note; he continues the transfer.
-  4. The note no longer shows, and the audit log shows each step.
-  5. Optional, for the licensed-advisor step: Avery approves Luis Hernandez (C107820, rank 1); his note shows in English for the demo, with a switch to Spanish, the language he actually gets.
+  1. Demo client: Vikram Cook (C123457, rank 2, RM Pamela Montgomery, RM014), English-speaking, offered concentrated stock planning with a Northgate advisor (about $98 a year expected value). Pamela and Vikram have their own demo sign-ins; Vikram's opens the client portal, never the workspace.
+  2. Pamela opens Vikram's offer on Offers: it needs a Series 7/66 advisor, so she cannot approve it.
+  3. Avery approves it on Offer approvals.
+  4. Sign in as Vikram: on the Transfer page he clicks Transfer, the note appears, and he continues.
+  5. Sign in as Pamela: Client view shows his clicks, and the audit log shows each step.
+  Alternatives: Caleb Kelly (C112988, rank 15, Nikhil) for an offer the RM approves; Luis Hernandez (C107820, rank 1) shows the note in English with a switch to Spanish.
   6. Contrast: Melissa Levy (C124294, rank 12, Pooja) has no product offer, so her transfer goes straight through.
 - **A Referrals summary strip** for the advisor: open, urgent, sent to compliance and resolved this month.
 

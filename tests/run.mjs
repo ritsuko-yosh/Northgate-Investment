@@ -471,7 +471,7 @@ await test('P7', 'Referral outcomes are recorded', 'Resolved and Sent to complia
 });
 
 // ---------------- suggestions pt2, phase 3: product offers on the staff side ----------------
-await test('P8', 'Product offers by role', 'The RM sees offers for their own clients, the auditor all 44 plans, the advisor only licensed offers for the RMs they cover; the offer file is not served', async () => {
+await test('P8', 'Product offers by role', 'The RM sees offers for their own clients, the auditor all 44 plans, the advisor only licensed offers for the RMs they cover (Pablo, Jun, Nikhil, Pamela); the offer file is not served', async () => {
   const luis = await req(srv, 'GET', '/api/offers/C107820', { cookie: pablo });
   must(luis.status === 200, `Pablo's offer for Luis gave ${luis.status}`);
   const o = luis.json;
@@ -485,14 +485,14 @@ await test('P8', 'Product offers by role', 'The RM sees offers for their own cli
   const aq = (await req(srv, 'GET', '/api/offers', { cookie: auditor })).json.offers;
   must(aq.length === 19 && aq.every((x) => !x.can_decide), `auditor queue ${aq.length} or can decide`);
   const vq = (await req(srv, 'GET', '/api/offers', { cookie: advisor })).json.offers;
-  must(vq.map((x) => x.client_id).sort().join() === 'C107820,C107990' && vq.every((x) => x.can_decide && x.approver === 'advisor'), `advisor queue ${vq.map((x) => x.client_id)}`);
-  must((await req(srv, 'GET', '/api/offers/C123457', { cookie: advisor })).status === 404, 'advisor saw an offer for an RM they do not cover');
+  must(vq.map((x) => x.client_id).sort().join() === 'C107820,C107990,C120950,C123457' && vq.every((x) => x.can_decide && x.approver === 'advisor'), `advisor queue ${vq.map((x) => x.client_id)}`);
+  must((await req(srv, 'GET', '/api/offers/C119999', { cookie: advisor })).status === 404, 'advisor saw an offer for an RM they do not cover');
   must((await req(srv, 'GET', '/api/offers/C114296', { cookie: advisor })).status === 404, 'advisor saw an offer that needs no licence');
   must((await req(srv, 'GET', '/api/offers', { cookie: admin })).status === 403, 'admin saw offers');
   for (const p of ['/offers.json', '/server/data/offers.json', '/data/offers.json']) must((await req(srv, 'GET', p)).status === 404, `${p} served`);
   const ctx = JSON.stringify((await req(srv, 'GET', '/api/clients/C107820', { cookie: pablo })).json);
   must(!/ev_usd|chosen_offer_id/.test(ctx), 'offer data inside the client record (and so the AI context)');
-  return `Luis: ${o.product_name}, $${o.ev_usd}/yr, advisor approves; auditor 19 offers read-only; advisor queue C107820 and C107990; admin 403; file 404`;
+  return `Luis: ${o.product_name}, $${o.ev_usd}/yr, advisor approves; auditor 19 offers read-only; advisor queue C107820, C107990 and Pamela's C120950, C123457; admin 403; file 404`;
 });
 await test('P10', 'A blank product means no offer, with its reason', 'Every client with no chosen product shows no offer and says why: not worth offering, not relevant, or escalated to a licensed advisor; the Dec 15 product messages are in the message histories', async () => {
   const get = async (id, cookie = auditor) => (await req(srv, 'GET', `/api/offers/${id}`, { cookie })).json;
@@ -573,6 +573,35 @@ await test('P11', 'The in-app note shows only when all six checks pass', 'Caleb 
   const log = (await req(srv, 'GET', '/api/audit', { cookie: pablo })).json.entries.filter((e) => e.client_id === 'C107820').map((e) => e.action);
   must(['Client app: tapped Transfer', 'Client app: in-app note shown', 'Client app: continued the transfer'].every((a) => log.includes(a)), 'client app events missing from the audit log');
   return 'Caleb: no note until Nikhil approved, then the note; Luis: English by default, Spanish on request, text and 2 buttons only; offer, approval, escalation, holdout and continued each block it alone; Jun shows after approval; auditor 403 on tap, advisor 403; events logged';
+});
+
+await test('P12', 'The client signs in to the portal only', 'Vikram Cook (client) reaches only his own portal; staff routes, other clients and the staff client view are refused; the portal never carries checks, offers or expected value; once Avery approves, Vikram sees the note and Pamela sees his clicks', async () => {
+  const vik = await signIn(srv, 'vikram.cook');
+  const me = await req(srv, 'GET', '/api/me', { cookie: vik });
+  must(me.json.user.role === 'client', 'Vikram is not a client');
+  for (const path of ['/api/clients', '/api/offers', '/api/offers/C123457', '/api/cases', '/api/client-app/C123457', '/api/clients/C123457', '/api/history', '/api/followups'])
+    must((await req(srv, 'GET', path, { cookie: vik })).status === 403, `client reached ${path}`);
+  must((await req(srv, 'POST', '/api/assistant', { cookie: vik, body: { message: 'hi' } })).status === 403, 'client reached the assistant');
+  const view = await req(srv, 'GET', '/api/portal', { cookie: vik });
+  must(view.status === 200 && view.json.first_name === 'Vikram' && Object.keys(view.json).sort().join() === 'continued,first_name,language', 'portal view carries more than name, language and continued');
+  must((await req(srv, 'GET', '/api/portal', { cookie: pablo })).status === 403, 'a manager reached the client portal');
+  // Not approved yet: Transfer goes straight through, no note.
+  const before = await req(srv, 'POST', '/api/portal/transfer', { cookie: vik, body: {} });
+  must(before.json.show === false && before.json.note === null && !('checks' in before.json), 'note shown before approval, or checks leaked');
+  // Pamela (RM014) sees Vikram's offer but cannot approve it: it needs the licensed advisor, who covers RM014.
+  const pamela = await signIn(srv, 'pamela.montgomery');
+  must((await req(srv, 'GET', '/api/offers/C123457', { cookie: pamela })).json.approver === 'advisor', "Vikram's offer is not for the advisor");
+  must((await req(srv, 'POST', '/api/offers/C123457/decision', { cookie: pamela, body: { decision: 'approve' } })).status === 403, 'the RM approved a licensed offer');
+  must((await req(srv, 'POST', '/api/offers/C123457/decision', { cookie: advisor, body: { decision: 'approve' } })).status === 200, 'Avery could not approve Vikram');
+  const tap = await req(srv, 'POST', '/api/portal/transfer', { cookie: vik, body: {} });
+  must(tap.json.show === true && /^Before you continue/.test(tap.json.note.text) && Object.keys(tap.json).sort().join() === 'note,show' && Object.keys(tap.json.note).sort().join() === 'buttons,language,text', 'Vikram did not get just the note');
+  must(!/ev_usd|\$|https?:|www\./.test(JSON.stringify(tap.json)), 'the portal got figures or links');
+  must((await req(srv, 'POST', '/api/portal/event', { cookie: vik, body: { event: 'continue' } })).json.view.continued === true, 'continue not recorded');
+  const seen = await req(srv, 'GET', '/api/client-app/C123457', { cookie: pamela });
+  must(seen.json.events.some((e) => e.event === 'continue' && /Vikram Cook \(client\)/.test(e.by)), "Pamela does not see Vikram's clicks");
+  const again = await req(srv, 'POST', '/api/portal/transfer', { cookie: vik, body: {} });
+  must(again.json.show === false, 'note shown again after continuing');
+  return '8 staff routes and the assistant 403; portal view has only name, language, continued; no note before approval; Pamela 403 on the licensed offer, Avery approves; Vikram gets note text and 2 buttons only; Pamela sees his clicks; no note after continuing';
 });
 
 // ---------------- report ----------------

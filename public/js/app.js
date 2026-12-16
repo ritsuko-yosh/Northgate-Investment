@@ -85,6 +85,7 @@ const canAsk = () => ['manager', 'auditor'].includes(ME?.role);
 async function boot() {
   const me = await api('/api/me');
   ME = me.user; N8N = me.n8n.mode;
+  if (ME.role === 'client') return location.replace('/portal/');
   const links = {
     manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
     auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Audit log', 'clock']],
@@ -819,7 +820,7 @@ async function clientView(id) {
   const mode = foreign && localStorage.getItem('ng_cv_lang') === 'client' ? 'client' : 'en';
   const t = CV_T[mode === 'client' ? v.language : 'en'] || CV_T.en;
   const checks = v.checks.map((x) => `<li class="${x.ok ? 'ok' : 'no'}"><span class="cv-mark" aria-hidden="true">${x.ok ? '✓' : '✕'}</span><span>${esc(x.label)}</span><span class="sr">${x.ok ? 'passes' : 'fails'}</span></li>`).join('');
-  const events = v.events.length ? `<ol class="trail">${v.events.map((e) => `<li><b>${esc(e.label.replace('Client app: ', ''))}${e.language ? ` (${LANG_NAME[e.language] || e.language})` : ''}</b><span class="muted">${fmtTime(e.ts)}</span></li>`).join('')}</ol>` : '<p class="muted">Nothing clicked yet.</p>';
+  const events = v.events.length ? `<ol class="trail">${v.events.map((e) => `<li><b>${esc(e.label.replace('Client app: ', ''))}${e.language ? ` (${LANG_NAME[e.language] || e.language})` : ''}</b><span class="muted">${fmtTime(e.ts)}${e.by ? ` · ${esc(e.by)}` : ''}</span></li>`).join('')}</ol>` : '<p class="muted">Nothing clicked yet.</p>';
   const body = v.continued
     ? `<div class="cv-done" role="status"><b aria-hidden="true">✓</b><h3>${esc(t.done)}</h3><p>${esc(t.doneSub)}</p></div>`
     : `<form class="cv-form" id="cv-form" novalidate><h3>${esc(t.title)}</h3><p>${esc(t.lead)}</p>

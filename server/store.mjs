@@ -516,10 +516,11 @@ export const APP_EVENTS = {
 };
 export function clientAppEvent(user, id, event, language = null) {
   const app = appStateW(id);
-  app.events.push({ ts: new Date().toISOString(), event, label: APP_EVENTS[event], language, by: `${user.name} (demo)` });
+  const self = user.role === 'client';
+  app.events.push({ ts: new Date().toISOString(), event, label: APP_EVENTS[event], language, by: `${user.name} (${self ? 'client' : 'demo'})` });
   if (event === 'continue') app.continued = true;
   saveState();
-  log(user, APP_EVENTS[event], { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: `Client app simulation${language ? `; note in ${language === 'es' ? 'Spanish' : 'English'}` : ''}` });
+  log(user, APP_EVENTS[event], { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: `${self ? 'Client portal (demo client sign-in)' : 'Client app simulation'}${language ? `; note in ${language === 'es' ? 'Spanish' : 'English'}` : ''}` });
 }
 // What the client's screen receives: the note and two equal buttons. Nothing else. The demo shows the approved
 // English version by default; 'client' shows it in the client's own language, as the real app would.
@@ -528,6 +529,15 @@ export function clientNote(id, lang = 'en') {
   if (!n) return null;
   if (lang === 'client' || n.language === 'en' || !n.text_en) return { language: n.language, text: n.text, buttons: n.buttons.slice(0, 2) };
   return { language: 'en', text: n.text_en, buttons: n.buttons_en.slice(0, 2) };
+}
+// The client's own sign-in (demo): the portal page knows only the client's first name, language and whether the
+// transfer was already continued. No checks, scores, offers or expected value.
+export function portalFor(user) {
+  const id = user.client_id;
+  const c = clientById.get(id);
+  if (!c) return null;
+  const o = OFFERS.clients[id];
+  return { first_name: c.first_name, language: o?.note?.language || c.preferred_language || 'en', continued: appState(id).continued };
 }
 export function clientAppDemo(user, id, { holdout, reset }) {
   const app = appStateW(id);
