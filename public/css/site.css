@@ -456,7 +456,7 @@ html:not(.js) .why { background: var(--ivory); padding-top: 80px; padding-bottom
   html:not(.rm) .meet { height: 200vh; }
   html:not(.rm) .meet-pin { position: sticky; top: 0; height: 100vh; min-height: 0; }
 }
-.steps { position: relative; list-style: none; margin: 64px 0 0; padding: 34px 0 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; }
+.steps { position: relative; list-style: none; margin: 64px 0 0; padding: 34px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
 .steps::before, .steps::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 2px; }
 .steps::before { background: rgba(226, 195, 110, .2); }
 .steps::after { background: var(--gold); transform: scaleX(var(--p, 1)); transform-origin: left center; }
