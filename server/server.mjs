@@ -246,7 +246,7 @@ async function api(req, res, url, session) {
   // ---- the client portal (demo client sign-in) ----
   // A client reaches only their own Transfer page. The six checks run in code exactly as for the RM's client view;
   // the client gets back the note text and two buttons, in their own language, and nothing else.
-  const mPortal = p.match(/^\/api\/portal(?:\/(open|event|accounts|dates|messages))?$/);
+  const mPortal = p.match(/^\/api\/portal(?:\/(open|event|demo|accounts|dates|messages))?$/);
   if (user.role === 'client') {
     if (!mPortal) return deny(res, 'A client signs in to the client portal only.');
     const id = user.client_id;
@@ -269,6 +269,12 @@ async function api(req, res, url, session) {
       const note = show ? store.clientNote(id, 'client') : null;
       if (show) store.clientAppEvent(user, id, 'shown', note.language);
       return send(res, 200, { show, note });
+    }
+    if (part === 'demo') {
+      // Demo only: the client starts the walkthrough again on their own account. Approvals are not touched.
+      if (body.reset !== true) return send(res, 400, { error: 'Nothing to do.' });
+      store.clientAppDemo(user, id, { reset: true });
+      return send(res, 200, { ok: true, view: store.portalFor(user) });
     }
     const ev = String(body.event || '');
     if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
