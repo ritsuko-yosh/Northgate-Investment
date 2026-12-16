@@ -75,6 +75,7 @@ const ICON = {
   cases: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 12h18"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  offer: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -85,9 +86,9 @@ async function boot() {
   const me = await api('/api/me');
   ME = me.user; N8N = me.n8n.mode;
   const links = {
-    manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
-    auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#report', 'Monthly report', 'chart'], ['#history', 'Audit log', 'clock']],
-    advisor: [['#cases', 'Referrals', 'cases'], ['#history', 'My actions', 'clock']],
+    manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
+    auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Audit log', 'clock']],
+    advisor: [['#cases', 'Referrals', 'cases'], ['#offers', 'Offer approvals', 'offer'], ['#history', 'My actions', 'clock']],
     admin: [['#admin', 'Users and integrations', 'gear'], ['#history', 'Admin log', 'clock']],
   }[ME.role];
   document.getElementById('nav').innerHTML = links.map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(t)}</span></a>`).join('');
@@ -126,7 +127,7 @@ async function route() {
   const h = location.hash || (ME.role === 'admin' ? '#admin' : ME.role === 'advisor' ? '#cases' : '#home');
   const base = h.split('?')[0];
   if (base !== lastRoute) { window.scrollTo({ top: 0 }); lastRoute = base; }
-  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || ((h.startsWith('#client/') || h.startsWith('#prep/')) && a.getAttribute('href') === '#clients') || (h.startsWith('#referral/') && a.getAttribute('href') === '#cases') ? 'page' : 'false');
+  const mark = (a) => a.setAttribute('aria-current', h.startsWith(a.getAttribute('href')) || ((h.startsWith('#client/') || h.startsWith('#prep/')) && a.getAttribute('href') === '#clients') || (h.startsWith('#referral/') && a.getAttribute('href') === '#cases') || (h.startsWith('#offer/') && a.getAttribute('href') === '#offers') ? 'page' : 'false');
   document.querySelectorAll('#nav a, #tabs a').forEach(mark);
   CURRENT_CLIENT = null;
   try {
@@ -135,6 +136,8 @@ async function route() {
     else if (h.startsWith('#client/')) await client(h.split('/')[1]);
     else if (h.startsWith('#prep/')) await prep(h.split('/')[1]);
     else if (h.startsWith('#referral/')) await referral(h.split('/')[1]);
+    else if (h === '#offers') await offers();
+    else if (h.startsWith('#offer/')) await offerPage(h.split('/')[1]);
     else if (h === '#cases') await cases();
     else if (h.startsWith('#report')) await report(new URLSearchParams(h.split('?')[1] || ''));
     else if (h === '#history') await history();
@@ -356,7 +359,7 @@ const timeline = (entries) => (entries.length ? `<ol class="trail">${entries.map
 
 async function client(id) {
   clearInterval(undoTimer);
-  const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
+  const [c, trail, offer] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] })), api('/api/offers/' + encodeURIComponent(id)).catch(() => null)]);
   CURRENT_CLIENT = { id: c.client_id, name: c.name };
   const d = c.detail;
   const askBtn = (canAsk() ? `${d?.human_review ? '' : `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a>`}<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
@@ -401,12 +404,13 @@ async function client(id) {
     </div>
     <div class="grid">
       <section class="panel" id="draft-panel" data-rise>${draftPanel(c, ro)}</section>
+      ${offer ? offerPanel(offer) : `<section class="panel" data-rise><h2>Product offer <small>staff only</small></h2><p class="muted">${NO_DATA}</p></section>`}
       ${workPanel(c)}
       <section class="panel" data-rise><h2>Timeline <small>${trail.entries.length} recorded</small></h2>${timeline(trail.entries)}</section>
     </div>
   </div>`;
   paint(html, () => {
-    wireDraft(c); wireAsk(); wireWork(c);
+    wireDraft(c); wireAsk(); wireWork(c); wireOffer(() => client(id));
     view.querySelector('.thread')?.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-tr]'); if (!btn) return;
       btn.disabled = true; btn.textContent = 'Translating…';
@@ -797,6 +801,73 @@ async function cases() {
     view.querySelector('#cq').addEventListener('input', draw);
     draw();
   });
+}
+
+// ---------------- product offers (staff side) ----------------
+// What the code chose for this client, why, and who approves it. Expected value is staff-only: the client view
+// never shows it. The approve and reject buttons appear only for the person the server lets decide.
+const OFFER_PILL = { pending: 'warn', approved: 'live', rejected: 'stop' };
+const dollars = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: n !== 0 && Math.abs(n) < 100 ? 2 : 0 })}`);
+const REASON_LABEL = (r) => String(r || '').replace(/_/g, ' ');
+function offerPanel(o, { page = false } = {}) {
+  const head = '<h2>Product offer <small>staff only · from the offer plan</small></h2>';
+  const evidence = o.evidence.length ? `<ul class="offer-ev">${o.evidence.map((e) => `<li><span class="pill">${esc(REASON_LABEL(e.reason))}</span> ${e.source === 'message' ? `<q>${esc(e.evidence)}</q> <small class="muted">${esc(e.message_id || '')}</small>` : `<span class="muted">${esc(e.evidence)}</span>`}</li>`).join('')}</ul>` : '';
+  const considered = o.considered.length ? `<details class="offer-why"${page ? ' open' : ''}><summary>Why this product <span class="muted">· ${o.considered.length} offer${o.considered.length === 1 ? '' : 's'} considered</span></summary>
+      <div class="table-wrap"><table><thead><tr><th>Offer</th><th class="num">Expected value / yr</th><th class="num">Lift</th><th class="num">Break-even</th></tr></thead><tbody>${o.considered.map((x) => `<tr${x.chosen ? ' class="chosen"' : ''}><td><b>${esc(x.product_name)}</b>${x.chosen ? ' <span class="pill live">Chosen</span>' : ''}<br><span class="muted">for ${esc(REASON_LABEL(x.reason))}${x.licensed_rep_required !== 'none' ? ' · licensed rep' : ''}</span></td><td class="num ${x.ev_usd > 0 ? 'ev-pos' : 'ev-neg'}">${dollars(x.ev_usd)}<br><small>${x.ev_usd > 0 ? 'worth offering' : 'not worth it'}</small></td><td class="num">${x.lift_pp} pp<br><small class="muted">${/ASSUMPTION/.test(x.lift_source) ? 'assumption' : 'pilot, to confirm'}</small></td><td class="num">${x.break_even_lift_pp} pp</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted">Expected value = revenue kept × lift − offer cost − RM time. The highest positive one is chosen; none positive means no offer.</p>
+      <ul class="muted offer-cav">${o.caveats.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
+  if (o.kind !== 'offer') {
+    const title = o.kind === 'human_review' ? 'Human review first' : 'No product offer';
+    return `<section class="panel offer" id="offer" data-rise>${head}<p><span class="pill ${o.kind === 'human_review' ? 'stop' : ''}">${title}</span></p><p>${esc(o.why)}</p>${o.human_review ? `<p class="muted">${esc(o.human_review)}</p>` : ''}${evidence}${considered}</section>`;
+  }
+  const a = o.approval;
+  const last = a.events[0];
+  const note = o.note ? `<div class="offer-note"><small class="muted">What the client would see in the app${o.note.language === 'es' ? ' (Spanish)' : ''} · second check ${esc(o.note.second_check)}</small><p>${esc(o.note.text).replace(/\n/g, '<br>')}</p><p class="muted">Buttons: ${o.note.buttons.map(esc).join(' · ')}</p></div>` : '';
+  const waiting = o.approver === 'advisor' ? 'the licensed advisor' : `${o.rm_name}, the RM`;
+  const actions = o.can_decide
+    ? `<div class="row offer-act" data-mt="10"><button class="btn btn-primary" type="button" data-offer="approve"${a.status === 'approved' ? ' disabled' : ''}>${a.status === 'approved' ? 'Approved' : 'Approve'}</button><button class="btn" type="button" data-offer="reject">${a.status === 'rejected' ? 'Reject again with a new reason' : 'Reject'}</button></div>`
+    : `<p class="muted" data-mt="8">${a.status === 'pending' ? `Waiting for ${esc(waiting)}.` : ''}${ME.role === 'auditor' ? ' Read-only.' : ''}</p>`;
+  return `<section class="panel offer" id="offer" data-cid="${esc(o.client_id)}" data-rise>${head}
+    <p class="offer-prod">${esc(o.product_name)}</p>
+    <p class="muted">${esc(o.offer_name)}</p>
+    <div class="offer-facts"><div><span>Expected value</span><b class="ev-pos">${dollars(o.ev_usd)} / yr</b><small>estimate, staff only</small></div><div><span>Approved by</span><b>${o.approver === 'advisor' ? 'Licensed advisor' : 'The RM'}</b><small>${esc(o.licence_label)}</small></div><div><span>Status</span><b><span class="pill ${OFFER_PILL[a.status]}">${esc(a.label)}</span></b><small>${last ? `${esc(last.by)} · ${fmtShort(last.ts)}` : 'no decision yet'}</small></div></div>
+    <p>${esc(o.why)}${o.why_it_keeps_assets ? ` ${esc(o.why_it_keeps_assets)}.` : ''}</p>
+    ${last?.reason ? `<p class="muted">Reason given: ${esc(last.reason)}</p>` : ''}
+    ${evidence}${note}${actions}${considered}
+    <p class="muted">Holdout group: ${o.holdout ? 'yes, no offer is shown' : 'no'} · channel: ${esc(String(o.channels).replace(/_/g, ' '))}</p></section>`;
+}
+async function decideOffer(cid, decision) {
+  let reason = '';
+  if (decision === 'reject') { reason = await ask('Reject this offer', 'Why is it rejected? The reason is kept on the offer.', true); if (reason === null) return false; }
+  try { toast((await post(`/api/offers/${cid}/decision`, { decision, reason })).message); return true; } catch (x) { toast(x.message); return false; }
+}
+function wireOffer(reload) {
+  const box = view.querySelector('#offer[data-cid]'); if (!box) return;
+  box.addEventListener('click', async (e) => {
+    const d = e.target.closest('[data-offer]')?.dataset.offer; if (!d) return;
+    if (await decideOffer(box.dataset.cid, d)) await reload();
+  });
+}
+async function offerPage(id) {
+  const o = await api('/api/offers/' + encodeURIComponent(id));
+  const html = `${disclosure()}<div class="topline" data-rise><div><p><a href="#offers">‹ Offers</a></p><h1>${esc(o.name || o.client_id)}</h1><p>${esc(o.client_id)} · rank ${o.rank} · RM ${esc(o.rm_name)}${ME.role !== 'advisor' ? ` · <a href="#client/${esc(o.client_id)}">Open the client</a>` : ''}</p></div></div>
+    ${ME.role === 'advisor' ? '<div class="notice" data-rise>You approve the product offer only. The client file, drafts and calls stay with the RM.</div>' : ''}
+    <div class="offer-page" data-mt="16">${offerPanel(o, { page: true })}</div>`;
+  paint(html, () => wireOffer(() => offerPage(id)));
+}
+async function offers() {
+  const { offers: list } = await api('/api/offers');
+  const mine = list.filter((o) => o.can_decide && o.status === 'pending').length;
+  const intro = ME.role === 'advisor' ? 'Offers that need a Series 7 or 66 licence, for the RMs you cover. Approve or reject each one; a rejection needs a reason.'
+    : ME.role === 'auditor' ? 'Every product offer in the plan and who must approve it. Read-only.'
+      : 'Offers for your clients. You approve the ones that need no licence; a licensed advisor approves the rest.';
+  const rows = list.map((o) => `<tr><td class="num">${o.rank}</td><td><a href="#offer/${esc(o.client_id)}"><b>${esc(o.name || o.client_id)}</b></a><br><span class="muted">${esc(o.client_id)}${ME.role !== 'manager' ? ` · ${esc(o.rm_name)}` : ''}</span></td><td>${esc(o.product_name)}${o.language === 'es' ? ' <span class="pill">Spanish</span>' : ''}</td><td class="num ev-pos">${dollars(o.ev_usd)}</td><td>${o.approver === 'advisor' ? 'Licensed advisor' : 'RM'}</td><td><span class="pill ${OFFER_PILL[o.status]}">${esc(o.label)}</span>${o.decided_by ? `<br><small class="muted">${esc(o.decided_by)}</small>` : ''}</td><td>${o.can_decide ? `<div class="row nw"><button class="btn btn-primary" type="button" data-q="approve" data-cid="${esc(o.client_id)}"${o.status === 'approved' ? ' disabled' : ''}>Approve</button><button class="btn" type="button" data-q="reject" data-cid="${esc(o.client_id)}">Reject</button></div>` : '<span class="muted">—</span>'}</td></tr>`).join('');
+  const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Offer approvals' : 'Product offers'}</h1><p>${intro}</p></div></div>
+    <div class="panel" data-rise>${list.length ? `<p class="muted">${list.length} offer${list.length === 1 ? '' : 's'}${ME.role === 'auditor' ? '' : ` · ${mine} waiting for you`} · expected value is a staff-only estimate per year</p><div class="table-wrap"><table class="offers-t"><thead><tr><th class="num">Rank</th><th>Client</th><th>Product</th><th class="num">EV / yr</th><th>Approver</th><th>Status</th><th>Decide</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">No product offers for your clients this month.</div>'}</div>`;
+  paint(html, () => view.querySelector('.offers-t')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-q]'); if (!b) return;
+    if (await decideOffer(b.dataset.cid, b.dataset.q)) await offers();
+  }));
 }
 
 // ---------------- referral case page (licensed advisor) ----------------

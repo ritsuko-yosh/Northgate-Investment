@@ -362,6 +362,104 @@ export function referralNote(user, id, text) {
   log(user, 'Referral: note added', { client_id: id, rm_id, detail: `${text.length} characters (note text stays on the case)` });
 }
 
+// ---------- product offers (staff side) ----------
+// offers.json is built by tools/build_offers.py from the team's offer plan (v4, Dec 15) for the 44 top-list clients.
+// Code decides: chosen_offer_id says what shows. OFF_... is an offer, INFO_ONLY means no product offer,
+// NONE_HUMAN_REVIEW means a person looks first. Expected value is a staff-only estimate; a client view never gets it.
+// Approvals: an offer that needs a Series 7/66 rep is approved by the licensed advisor covering that RM; any other
+// offer by the client's own RM. A rejection needs a reason. Each decision goes to the audit log.
+const OFFER_FILE = path.join(ROOT, 'server/data/offers.json');
+const OFFERS = existsSync(OFFER_FILE) ? JSON.parse(readFileSync(OFFER_FILE, 'utf8')) : { clients: {} };
+export const OFFER_STATUS = { pending: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected' };
+const REP_LABEL = { series_7_or_66: 'Series 7 or 66 licensed advisor', none: 'No licence needed' };
+// The plan's "why" column in plain words.
+function offerWhy(o) {
+  const n = /among (\d+)/.exec(o.why)?.[1];
+  if (o.kind === 'offer') return `Worth offering: the highest expected value of ${n || 'the'} eligible offer${n === '1' ? '' : 's'}.`;
+  if (o.kind === 'human_review') return /rollover/.test(o.why) ? 'Human review first: a new message mentions a rollover, so it was escalated to a licensed advisor before any offer.' : 'Human review first: a new message hit the safety screen.';
+  if (/no offer with EV > 0/.test(o.why)) return 'No product offer: none of the offers this client qualifies for is worth its cost.';
+  if (/no eligible offer/.test(o.why)) return "No product offer: the client doesn't qualify for any offer.";
+  if (/no reason found/.test(o.why)) return 'No product offer: the data shows no reason to make one.';
+  return `No product offer: ${o.why}.`;
+}
+// Who decides on this offer: 'advisor' when a licensed rep is required, else 'rm'.
+const approverOf = (o) => (o.kind !== 'offer' ? null : o.licensed_rep_required && o.licensed_rep_required !== 'none' ? 'advisor' : 'rm');
+function offerState(id) { return state.offers?.[id] || { status: 'pending', events: [] }; }
+// Can this user decide on this offer? The server checks this on every approval.
+export function canDecideOffer(user, id) {
+  const o = OFFERS.clients[id];
+  if (!o || o.kind !== 'offer') return false;
+  const who = approverOf(o);
+  if (who === 'advisor') return user.role === 'advisor' && (user.referrals_from || []).includes(o.rm_id);
+  return user.role === 'manager' && user.rm_id === o.rm_id;
+}
+// Can this user see the offer at all? The client's RM and the auditor; the advisor only offers waiting on them.
+function canSeeOffer(user, id) {
+  const o = OFFERS.clients[id];
+  if (!o) return false;
+  if (user.role === 'advisor') return canDecideOffer(user, id);
+  if (user.role === 'auditor') return true;
+  return user.role === 'manager' && user.rm_id === o.rm_id;
+}
+export function offerFor(user, id) {
+  if (!canSeeOffer(user, id)) return null;
+  const o = OFFERS.clients[id];
+  const c = clientById.get(id);
+  const st = offerState(id);
+  const approver = approverOf(o);
+  return {
+    client_id: id, name: c ? `${c.first_name} ${c.last_name}` : null, rank: o.rank, rm_id: o.rm_id, rm_name: o.rm_name,
+    kind: o.kind, chosen_offer_id: o.chosen_offer_id, offer_name: o.offer_name, product_name: o.product_name,
+    why_it_keeps_assets: o.why_it_keeps_assets,
+    why: offerWhy(o), why_raw: o.why,
+    ev_usd: o.ev_usd, annual_revenue_usd: o.annual_revenue_usd, break_even_lift_pp: o.break_even_lift_pp,
+    value_tier: o.value_tier, holdout: o.holdout, channels: o.channels,
+    licensed_rep_required: o.licensed_rep_required, licence_label: REP_LABEL[o.licensed_rep_required] || o.licensed_rep_required,
+    approver, approver_label: approver === 'advisor' ? 'The licensed advisor' : approver === 'rm' ? `${o.rm_name} (the RM)` : null,
+    can_decide: canDecideOffer(user, id),
+    reasons: o.reasons,
+    evidence: o.evidence.map((e) => (e.source === 'message' ? { ...e, evidence: stripSignature(e.evidence) } : e)),
+    considered: o.considered,
+    note: o.note && o.kind === 'offer' ? { language: o.note.language, text: o.note.text, buttons: o.note.buttons, rm_call_also: o.note.rm_call_also, second_check: o.note.second_check } : null,
+    approval: { status: o.kind === 'offer' ? st.status : null, label: o.kind === 'offer' ? OFFER_STATUS[st.status] : null, events: (st.events || []).slice(-20).reverse() },
+    human_review: HUMAN_REVIEW[id]?.why || null,
+    caveats: [
+      'Expected value is an estimate for staff. Clients never see it.',
+      'Lift labelled ASSUMPTION is a planning guess, not a measured result.',
+      'Lift labelled "pilot (holdout minus offered)" may be the wrong way round; the data owner should confirm it.',
+    ],
+  };
+}
+// The approval queue: what this user decides on (advisor, RM) or every offer (auditor, read-only).
+export function offerQueue(user) {
+  const ids = Object.keys(OFFERS.clients).filter((id) => OFFERS.clients[id].kind === 'offer' && (user.role === 'auditor' ? true : canDecideOffer(user, id)));
+  // A manager also sees the offers in their book that wait on the advisor, so they know where each one stands.
+  if (user.role === 'manager') for (const [id, o] of Object.entries(OFFERS.clients)) if (o.kind === 'offer' && o.rm_id === user.rm_id && !ids.includes(id)) ids.push(id);
+  const order = { pending: 0, rejected: 1, approved: 2 };
+  return ids.map((id) => {
+    const o = OFFERS.clients[id];
+    const c = clientById.get(id);
+    const st = offerState(id);
+    return {
+      client_id: id, name: c ? `${c.first_name} ${c.last_name}` : null, rank: o.rank, rm_id: o.rm_id, rm_name: o.rm_name,
+      offer_name: o.offer_name, product_name: o.product_name, ev_usd: o.ev_usd, language: o.note?.language || 'en',
+      approver: approverOf(o), licence_label: REP_LABEL[o.licensed_rep_required] || o.licensed_rep_required,
+      can_decide: canDecideOffer(user, id), status: st.status, label: OFFER_STATUS[st.status],
+      decided_by: st.events?.at(-1)?.by || null, decided_at: st.events?.at(-1)?.ts || null,
+    };
+  }).sort((a, b) => order[a.status] - order[b.status] || a.rank - b.rank);
+}
+export function offerDecide(user, id, decision, reason) {
+  state.offers ||= {};
+  const st = (state.offers[id] ||= { status: 'pending', events: [] });
+  st.status = decision === 'approve' ? 'approved' : 'rejected';
+  st.events.push({ ts: new Date().toISOString(), by: user.name, role: user.role, decision: st.status, reason: reason || null });
+  saveState();
+  const o = OFFERS.clients[id];
+  log(user, decision === 'approve' ? 'Offer approved' : 'Offer rejected', { client_id: id, rm_id: o.rm_id, detail: `${o.chosen_offer_id}${reason ? `; reason of ${reason.length} characters stays on the offer` : ''}` });
+}
+export function offerRaw(id) { return OFFERS.clients[id] || null; }
+
 export function rawClient(id) {
   return clientById.get(id) || null;
 }

@@ -440,12 +440,13 @@ await test('P6', 'Advisor opens only their referrals', 'The advisor opens a refe
   must(!/Sent from my|Get Outlook/.test(JSON.stringify(j.messages)), 'signature left in messages');
   const text = JSON.stringify(j);
   must(!/"draft"|"subject_line"|offer_id|chosen_offer|date_of_birth|personal_email|salary/.test(text), 'draft, offer or personal field in the case');
-  must((await req(srv, 'GET', '/api/referrals/C102578', { cookie: advisor })).status === 404, "opened Nikhil's referral (not covered)");
+  must((await req(srv, 'GET', '/api/referrals/C102578', { cookie: advisor })).status === 200, "cannot open Nikhil's referral (covered)");
+  must((await req(srv, 'GET', '/api/referrals/C100348', { cookie: advisor })).status === 404, "opened Pooja's referral (not covered)");
   must((await req(srv, 'GET', '/api/referrals/C104355', { cookie: advisor })).status === 404, 'opened a human-first case');
   must((await req(srv, 'GET', '/api/referrals/C104868', { cookie: pablo })).status === 403, 'manager opened the advisor case page');
   must((await req(srv, 'GET', '/api/referrals/C104868', { cookie: auditor })).status === 403, 'auditor opened the advisor case page');
   for (const p of ['/referrals.json', '/server/data/referrals.json', '/data/referrals.json']) must((await req(srv, 'GET', p)).status === 404, `${p} served`);
-  return `C104868: ${j.grants.length} awards, ${j.key_dates.length} key dates, ${j.messages.length} messages, ${j.holdings.length} accounts; other advisor's and human-first 404; manager and auditor 403; file 404`;
+  return `C104868: ${j.grants.length} awards, ${j.key_dates.length} key dates, ${j.messages.length} messages, ${j.holdings.length} accounts; Nikhil's 200, Pooja's and human-first 404; manager and auditor 403; file 404`;
 });
 await test('P7', 'Referral outcomes are recorded', 'Resolved and Sent to compliance need a note; Called client works without one; each outcome is in the audit log without the note text and shows on Referrals', async () => {
   const out = (body) => req(srv, 'POST', '/api/referrals/C104868/outcome', { cookie: advisor, body });
@@ -458,7 +459,7 @@ await test('P7', 'Referral outcomes are recorded', 'Resolved and Sent to complia
   const res = await out({ outcome: 'resolved', note });
   must(res.status === 200 && res.json.referral.outcome.status === 'resolved' && res.json.referral.outcome.notes[0].text === note, 'resolved not saved');
   must((await req(srv, 'POST', '/api/referrals/C104868/note', { cookie: advisor, body: { text: '' } })).status === 400, 'empty note accepted');
-  must((await req(srv, 'POST', '/api/referrals/C102578/outcome', { cookie: advisor, body: { outcome: 'called' } })).status === 404, 'outcome on a client not referred to them');
+  must((await req(srv, 'POST', '/api/referrals/C100348/outcome', { cookie: advisor, body: { outcome: 'called' } })).status === 404, 'outcome on a client not referred to them');
   const list = (await req(srv, 'GET', '/api/cases', { cookie: advisor })).json.cases;
   must(list.find((k) => k.client_id === 'C104868').outcome === 'resolved', 'Referrals list does not show the outcome');
   const log = (await req(srv, 'GET', '/api/audit', { cookie: advisor })).json.entries.filter((e) => e.client_id === 'C104868');
@@ -467,6 +468,49 @@ await test('P7', 'Referral outcomes are recorded', 'Resolved and Sent to complia
   const rmLog = (await req(srv, 'GET', '/api/audit', { cookie: pablo })).json.entries;
   must(rmLog.some((e) => e.client_id === 'C104868' && e.action === 'Referral: resolved'), "the RM does not see the advisor's outcome");
   return 'missing notes 400; called → contacted; resolved with note → resolved; audit has open, called, resolved (no note text); RM sees it';
+});
+
+// ---------------- suggestions pt2, phase 3: product offers on the staff side ----------------
+await test('P8', 'Product offers by role', 'The RM sees offers for their own clients, the auditor all 44 plans, the advisor only licensed offers for the RMs they cover; the offer file is not served', async () => {
+  const luis = await req(srv, 'GET', '/api/offers/C107820', { cookie: pablo });
+  must(luis.status === 200, `Pablo's offer for Luis gave ${luis.status}`);
+  const o = luis.json;
+  must(o.kind === 'offer' && o.product_name && o.ev_usd > 0 && o.approver === 'advisor' && o.can_decide === false, 'Luis offer wrong');
+  must(o.note?.language === 'es' && o.considered.some((x) => x.chosen) && o.considered.length >= 2, 'note or considered offers missing');
+  must((await req(srv, 'GET', '/api/offers/C107990', { cookie: pablo })).status === 404, "Pablo saw Nikhil's client's offer");
+  const info = (await req(srv, 'GET', '/api/offers/C120240', { cookie: jun })).json;
+  must(info.kind === 'info_only' && /^No product offer/.test(info.why) && info.note === null, 'info-only client shows an offer');
+  const hr = (await req(srv, 'GET', '/api/offers/C121987', { cookie: auditor })).json;
+  must(hr.kind === 'human_review' && /rollover/.test(hr.why), 'human-review client not flagged');
+  const aq = (await req(srv, 'GET', '/api/offers', { cookie: auditor })).json.offers;
+  must(aq.length === 19 && aq.every((x) => !x.can_decide), `auditor queue ${aq.length} or can decide`);
+  const vq = (await req(srv, 'GET', '/api/offers', { cookie: advisor })).json.offers;
+  must(vq.map((x) => x.client_id).sort().join() === 'C107820,C107990' && vq.every((x) => x.can_decide && x.approver === 'advisor'), `advisor queue ${vq.map((x) => x.client_id)}`);
+  must((await req(srv, 'GET', '/api/offers/C123457', { cookie: advisor })).status === 404, 'advisor saw an offer for an RM they do not cover');
+  must((await req(srv, 'GET', '/api/offers/C114296', { cookie: advisor })).status === 404, 'advisor saw an offer that needs no licence');
+  must((await req(srv, 'GET', '/api/offers', { cookie: admin })).status === 403, 'admin saw offers');
+  for (const p of ['/offers.json', '/server/data/offers.json', '/data/offers.json']) must((await req(srv, 'GET', p)).status === 404, `${p} served`);
+  const ctx = JSON.stringify((await req(srv, 'GET', '/api/clients/C107820', { cookie: pablo })).json);
+  must(!/ev_usd|chosen_offer_id/.test(ctx), 'offer data inside the client record (and so the AI context)');
+  return `Luis: ${o.product_name}, $${o.ev_usd}/yr, advisor approves; auditor 19 offers read-only; advisor queue C107820 and C107990; admin 403; file 404`;
+});
+await test('P9', 'Offer approvals follow the licence rule', 'Only the licensed advisor approves Series 7/66 offers and only the RM the others; a rejection needs a reason; each decision is in the audit log', async () => {
+  const decide = (cookie, id, body) => req(srv, 'POST', `/api/offers/${id}/decision`, { cookie, body });
+  must((await decide(pablo, 'C107820', { decision: 'approve' })).status === 403, 'RM approved a licensed offer');
+  must((await decide(auditor, 'C107820', { decision: 'approve' })).status === 403, 'auditor approved');
+  must((await decide(advisor, 'C107820', { decision: 'reject' })).status === 400, 'rejection without a reason accepted');
+  const ok = await decide(advisor, 'C107820', { decision: 'approve' });
+  must(ok.status === 200 && ok.json.offer.approval.status === 'approved', 'advisor approval failed');
+  must((await decide(advisor, 'C114296', { decision: 'approve' })).status === 404, 'advisor decided an RM offer');
+  const rej = await decide(pablo, 'C114296', { decision: 'reject', reason: 'Client asked for no new products this quarter.' });
+  must(rej.status === 200 && rej.json.offer.approval.status === 'rejected' && rej.json.offer.approval.events[0].reason, 'RM rejection failed');
+  must((await decide(jun, 'C120240', { decision: 'approve' })).status === 400, 'approved a client with no product offer');
+  const q = (await req(srv, 'GET', '/api/offers', { cookie: pablo })).json.offers;
+  must(q.find((x) => x.client_id === 'C107820').status === 'approved' && q.find((x) => x.client_id === 'C107820').decided_by === 'Avery Brooks', "Pablo can't see the advisor's approval");
+  const log = (await req(srv, 'GET', '/api/audit', { cookie: auditor })).json.entries;
+  must(log.some((e) => e.client_id === 'C107820' && e.action === 'Offer approved') && log.some((e) => e.client_id === 'C114296' && e.action === 'Offer rejected'), 'decisions missing from the audit log');
+  must(!JSON.stringify(log).includes('no new products'), 'rejection reason in the audit log');
+  return 'RM and auditor 403 on a licensed offer; reject without reason 400; advisor approved Luis; RM rejected C114296 with a reason; info-only 400; both in the audit log';
 });
 
 // ---------------- report ----------------

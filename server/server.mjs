@@ -382,6 +382,30 @@ async function api(req, res, url, session) {
       return send(res, 502, { error: `n8n could not send it (${e.code || 'error'}). In n8n, connect Gmail in "NorthGate notices" and publish it.` });
     }
   }
+  // Product offers, staff side. The offer file stays on the server; each user gets only the offers in their scope.
+  if (p === '/api/offers' && method === 'GET') {
+    if (user.role === 'admin') return deny(res, 'Admins do not see client data.');
+    return send(res, 200, { offers: store.offerQueue(user) });
+  }
+  const mOff = p.match(/^\/api\/offers\/(C\d{6})(?:\/(decision))?$/);
+  if (mOff) {
+    if (user.role === 'admin') return deny(res, 'Admins do not see client data.');
+    const [, id, action] = mOff;
+    const offer = store.offerFor(user, id);
+    if (!offer) return send(res, 404, { error: 'No offer plan for that client in your scope.' });
+    if (!action && method === 'GET') return send(res, 200, offer);
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    if (offer.kind !== 'offer') return send(res, 400, { error: 'There is no product offer to approve for this client.' });
+    if (!store.canDecideOffer(user, id)) return deny(res, offer.approver === 'advisor' ? 'Only the licensed advisor can approve this offer: it needs a Series 7 or 66 licence.' : "Only the client's RM can approve this offer.");
+    const body = await readJson(req);
+    const decision = String(body.decision || '');
+    if (!['approve', 'reject'].includes(decision)) return send(res, 400, { error: 'Approve or reject.' });
+    const reason = String(body.reason ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, 400);
+    if (decision === 'reject' && !reason) return send(res, 400, { error: 'Say why the offer is rejected.' });
+    if (decision === 'approve' && offer.note?.second_check !== 'PASS') return send(res, 400, { error: 'The in-app note has not passed the second check, so it cannot be approved.' });
+    store.offerDecide(user, id, decision, reason);
+    return send(res, 200, { ok: true, message: decision === 'approve' ? 'Offer approved. Saved to the audit log.' : 'Offer rejected. Saved to the audit log.', offer: store.offerFor(user, id) });
+  }
   // The licensed advisor's case page: only clients referred to this advisor, no drafts, no offers.
   const mRef = p.match(/^\/api\/referrals\/(C\d{6})(?:\/(outcome|note))?$/);
   if (mRef) {

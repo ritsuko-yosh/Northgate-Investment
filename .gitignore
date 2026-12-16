@@ -3,3 +3,4 @@ node_modules/
 server/var/
 .taste-skill/
 .DS_Store
+__pycache__/

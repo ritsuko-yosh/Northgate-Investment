@@ -601,3 +601,25 @@ ol.trail li .muted { font-size: 12px; }
 .ref-out .field textarea { min-height: 110px; }
 .ref-btns .btn { flex: 1 1 auto; }
 .ref-grants td.nw, .ref-grants td.num { white-space: nowrap; }
+
+/* Product offers (staff side) */
+.offer .offer-prod { font-family: var(--serif); font-size: 26px; line-height: 1.1; margin: 4px 0 2px; color: var(--ink); }
+.offer-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.offer-facts > div { background: var(--panel-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.offer-facts span { font-size: 12px; color: var(--ink-3); }
+.offer-facts b { font-size: 15px; }
+.offer-facts small { font-size: 12px; color: var(--ink-3); }
+.ev-pos { color: var(--brand); font-variant-numeric: tabular-nums; }
+.ev-neg { color: var(--stop); font-variant-numeric: tabular-nums; }
+.ev-pos small, .ev-neg small { font-weight: 400; }
+.offer-ev { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.offer-ev q { font-style: normal; }
+.offer-note { background: var(--panel-2); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.offer-note p { margin: 6px 0 0; }
+.offer-why { margin-top: 12px; }
+.offer-why summary { cursor: pointer; font-weight: 600; }
+.offer-why tr.chosen td { background: var(--panel-2); }
+.offer-cav { padding-left: 18px; margin: 6px 0 0; font-size: 13px; }
+.offer-page .offer { max-width: 860px; }
+.offers-t .nw { flex-wrap: nowrap; }
+@media (max-width: 640px) { .offer-facts { grid-template-columns: 1fr; } }
