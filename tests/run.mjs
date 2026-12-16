@@ -370,6 +370,65 @@ await test('X13', 'Reminder email without n8n', 'With no notices webhook, the re
   return 'reminder email 503 with setup hint; code delivery "console"';
 });
 
+// ---------------- suggestions pt2, phase 1 ----------------
+await test('P1', 'Auditor sees the whole top list', 'The auditor sees all 44 top-list clients with their real rank and RM; a manager still sees only their own book', async () => {
+  const a = (await req(srv, 'GET', '/api/clients', { cookie: auditor })).json.rows;
+  const top = a.filter((r) => r.on_today_list);
+  must(top.length === 44, `auditor sees ${top.length} top-list clients`);
+  const ranks = top.map((r) => r.rank).sort((x, y) => x - y);
+  must(ranks[0] === 1 && ranks[43] === 44 && new Set(ranks).size === 44, `ranks ${ranks[0]}..${ranks[43]}`);
+  must(top.find((r) => r.client_id === 'C107820').rank === 1, 'Luis is not rank 1');
+  const outside = top.filter((r) => r.top_list_only);
+  must(outside.length === 32 && outside.every((r) => r.rm_name), `${outside.length} outside the demo books`);
+  must((await req(srv, 'GET', `/api/clients/${outside[0].client_id}`, { cookie: auditor })).status === 200, 'auditor cannot open an outside client');
+  const p = (await req(srv, 'GET', '/api/clients', { cookie: pablo })).json.rows;
+  must(p.every((r) => r.rm_id === 'RM018'), 'manager sees another book');
+  must((await req(srv, 'GET', `/api/clients/${outside[0].client_id}`, { cookie: pablo })).status === 404, 'manager opened a top-list client of another RM');
+  const ov = (await req(srv, 'GET', '/api/overview', { cookie: auditor })).json;
+  must(ov.today.length === 44 && ov.today[0].rank === 1 && ov.today[1].rank === 2, 'overview not in rank order');
+  return `44 top-list clients (12 in demo books, 32 of other RMs), ranks 1–44, Luis rank 1; manager scope unchanged`;
+});
+await test('P2', 'Blackout insider cases go to compliance too', 'Every blackout_insider case is marked for compliance, still reaches the advisor and is in the audit log', async () => {
+  const all = (await req(srv, 'GET', '/api/cases', { cookie: auditor })).json.cases;
+  const bl = all.filter((k) => k.reason === 'blackout_insider');
+  must(bl.length > 0 && bl.every((k) => k.compliance && /Compliance/.test(k.route_label)), 'blackout case not sent to compliance');
+  must(all.filter((k) => k.compliance).every((k) => k.reason === 'blackout_insider'), 'other reasons marked for compliance');
+  const adv = (await req(srv, 'GET', '/api/cases', { cookie: advisor })).json.cases;
+  must(adv.some((k) => k.reason === 'blackout_insider' && k.compliance), 'advisor lost the blackout cases');
+  const log = (await req(srv, 'GET', '/api/audit', { cookie: auditor })).json.entries.filter((e) => e.action === 'Sent to compliance');
+  must(bl.every((k) => log.some((e) => e.client_id === k.client_id)), 'compliance routing missing from the audit log');
+  return `${bl.length} blackout cases marked "+ Compliance", visible to the advisor, ${log.length} audit entries`;
+});
+await test('P3', 'Waiting counts from the referral', 'Waiting days start at the referral (the run date), the message age is shown apart, SAR key dates count down', async () => {
+  const all = (await req(srv, 'GET', '/api/cases', { cookie: auditor })).json.cases;
+  const k = all.find((x) => x.client_id === 'C107199');
+  must(k && k.referred_on === '2026-12-11', 'no referral date');
+  must(k.waiting_days < 60 && k.message_age_days > 200, `waiting ${k.waiting_days}, message age ${k.message_age_days}`);
+  must(all.every((x) => x.waiting_days === k.waiting_days), 'waiting differs between cases referred on the same day');
+  const sar = all.find((x) => x.client_id === 'C104868');
+  must(sar.days_to_key_date != null && sar.days_to_key_date < 30, 'SAR deadline not counted');
+  return `C107199: message ${k.message_age_days} d before the referral, waiting ${k.waiting_days} d since ${k.referred_on}; C104868 SAR deadline in ${sar.days_to_key_date} d`;
+});
+await test('P4', 'Email signatures removed from quotes', 'No case quote, evidence quote or message ends in "Sent from my…" or "Get Outlook…"; the wording before it is unchanged', async () => {
+  const SIG = /(Sent from my|Sent fr|Get Outl)\S*\s*\S*\s*$/;
+  const all = (await req(srv, 'GET', '/api/cases', { cookie: auditor })).json.cases;
+  must(all.every((k) => !SIG.test(k.quote || '')), 'a case quote still has a signature');
+  must(all.find((k) => k.client_id === 'C107199').quote.endsWith('did something happen?'), 'C107199 quote changed');
+  const c = (await req(srv, 'GET', '/api/clients/C111702', { cookie: auditor })).json.detail;
+  must(c.messages.every((m) => !SIG.test(m.body || '')), 'a message body still has a signature');
+  must(c.evidence.every((e) => !SIG.test(e.quote || '')), 'an evidence quote still has a signature');
+  return `${all.length} case quotes and C111702's messages clean; "Get Outlook for iOS" gone from C107199`;
+});
+await test('P5', 'Jessica Foster: human review first', 'C121987 (NONE_HUMAN_REVIEW) is locked: no draft, no script, no offer; shown as a human-review case', async () => {
+  const r = await req(srv, 'GET', '/api/clients/C121987', { cookie: auditor });
+  const d = r.json.detail;
+  must(r.json.queue === 'Human first' && d.locked && d.draft == null && d.subject == null && d.human_review, 'not locked');
+  must(r.json.outreach_status === 'human_review', `outreach status ${r.json.outreach_status}`);
+  const cs = (await req(srv, 'GET', '/api/cases', { cookie: auditor })).json.cases.find((k) => k.client_id === 'C121987');
+  must(cs && cs.route === 'Human first' && cs.message_id === 'PM001062', 'no human-review case');
+  return 'queue "Human first", status human_review, locked, no draft or subject; case PM001062 on Cases';
+});
+
 // ---------------- report ----------------
 srv.child.kill(); short.child.kill();
 rmSync(srv.varDir, { recursive: true, force: true }); rmSync(short.varDir, { recursive: true, force: true });

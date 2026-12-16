@@ -19,6 +19,56 @@ export const AS_OF = DATA.as_of;
 const clientById = new Map(DATA.clients.map((c) => [c.client_id, c]));
 const rmById = new Map(DATA.rms.map((r) => [r.rm_id, r]));
 
+// ---------- human review first ----------
+// offer_plan.csv (Dec 15, v4) marks these clients NONE_HUMAN_REVIEW: a new product message hit the safety screen.
+// A person reviews first, so there is no email draft, no call script and no product offer.
+export const HUMAN_REVIEW = {
+  C121987: {
+    reason: 'product_message_rollover',
+    why: 'A new product message mentions her 401(k). A person reviews it before any outreach or offer.',
+    message_id: 'PM001062', ts: '2026-11-24 10:09:00',
+    quote: "With the stock and the 401(k) together it's a lot of money now. Do you have a dedicated advisor?",
+  },
+};
+for (const [id, h] of Object.entries(HUMAN_REVIEW)) {
+  const c = clientById.get(id);
+  if (!c) continue;
+  Object.assign(c, { queue: 'Human first', human_review: h.why, draft: null, subject: null, benefits_chosen: null, second_check: null, needs_confirmation: null });
+}
+
+// ---------- the top list outside the demo books ----------
+// Only 12 of the 44 top-list clients sit in the four demo books. An auditor checks the whole top list, so the
+// other top-list clients are grouped by their own RM here, read-only and visible to the auditor only.
+const inDemoBook = new Set(DATA.rms.flatMap((r) => r.book.map((b) => b[0])));
+const topListRms = new Map();
+for (const c of DATA.clients) {
+  if (inDemoBook.has(c.client_id) || rmById.has(c.assigned_rm_id)) continue;
+  const r = topListRms.get(c.assigned_rm_id) || { rm_id: c.assigned_rm_id, rm_name: c.rm_name, book: [], cases: [], top_list_only: true };
+  r.book.push([c.client_id, `${c.first_name} ${c.last_name}`, c.queue, 'scored', c.score, Math.round(c.transferable_value_usd || 0), c.next_key_date, true]);
+  const h = HUMAN_REVIEW[c.client_id];
+  if (h) r.cases.push({ client_id: c.client_id, reason: h.reason, message_id: h.message_id, ts: h.ts, quote: h.quote, source: 'Product message', queue: 'Human first', queue_reason: 'human review first: product message', next_key_date: c.next_key_date, next_key_date_type: c.next_key_date_type, days_to_next_key_date: c.days_to_next_key_date, route: 'Human first' });
+  topListRms.set(r.rm_id, r);
+}
+for (const r of topListRms.values()) rmById.set(r.rm_id, r);
+const ALL_RMS = [...DATA.rms, ...topListRms.values()];
+
+// ---------- quotes without email signatures ----------
+// Display only: the stored message is never changed. Removes "Sent from my iPhone", "Get Outlook for iOS" and
+// signatures cut off mid-word at the end of a quote.
+// Only a capitalised signature on its own line (or after a double space), at the very end and a few words long,
+// so "I sent from the portal" in a sentence is kept.
+const SIGNATURE = /(?:^|\n|[ \t]{2,})(?:Sent (?:from|with|via|using) (?:my )?[A-Za-z0-9]{0,12}(?: [A-Za-z0-9]{0,10})?|Sent fro?m?(?: m?y?)?|Get Outlook(?: for [A-Za-z]{0,8})?|Get Out?l?o?o?)\s*$/;
+export function stripSignature(text) {
+  if (!text) return text;
+  const t = String(text).replace(SIGNATURE, '').trimEnd();
+  return t || String(text);
+}
+
+// ---------- compliance ----------
+// A blackout insider case means the client may trade on non-public news: possible insider trading. These go to
+// compliance as well as the licensed advisor.
+export const COMPLIANCE_REASONS = ['blackout_insider'];
+
 // ---------- draft / outreach state (persisted locally) ----------
 const state = existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : { drafts: {} };
 export function draftState(id) {
@@ -98,10 +148,20 @@ export function auditFor(user, { client_id = null } = {}) {
   return [];
 }
 
+// Blackout insider cases also go to compliance. Recorded once in the audit log, by the system.
+if (!kv('compliance_routed_v1')) {
+  for (const r of DATA.rms) for (const k of r.cases) {
+    if (COMPLIANCE_REASONS.includes(k.reason)) log(null, 'Sent to compliance', { client_id: k.client_id, rm_id: r.rm_id, detail: 'blackout_insider: the client may trade on non-public news (possible insider trading)' });
+  }
+  kv('compliance_routed_v1', AS_OF);
+  saveState();
+}
+
 // ---------- scope ----------
 export function rmIdsFor(user) {
   if (user.role === 'manager') return [user.rm_id];
-  if (user.role === 'auditor') return DATA.rms.map((r) => r.rm_id);
+  // The auditor checks everything on the top list: the four demo books plus the top-list clients of other RMs.
+  if (user.role === 'auditor') return ALL_RMS.map((r) => r.rm_id);
   return [];
 }
 export function canSeeClient(user, clientId) {
@@ -124,6 +184,7 @@ function transferStatusOf(c) {
 export function outreachStatusOf(id) {
   const c = clientById.get(id);
   if (!c) return null;
+  if (HUMAN_REVIEW[id]) return 'human_review';
   const s = state.drafts[id]?.status || 'pending_approval';
   if (c.channel === 'phone') return s === 'call_logged' ? 'call_logged' : s === 'pending_approval' ? 'call_task' : s;
   return s;
@@ -147,11 +208,16 @@ export function demoProfile(id, employment) {
 }
 
 function bookRow(b, rm) {
-  const [client_id, name, queue, queue_reason, score, value, next_key_date, on_today_list] = b;
+  const [client_id, name, bookQueue, bookQueueReason, score, value, next_key_date, on_today_list] = b;
   const full = clientById.get(client_id);
+  const human = HUMAN_REVIEW[client_id];
+  const queue = human ? 'Human first' : bookQueue;
+  const queue_reason = human ? 'human review first: product message' : bookQueueReason;
   return {
     client_id, name, queue, queue_reason, score, value, next_key_date, on_today_list,
-    rm_id: rm.rm_id, rm_name: rm.rm_name,
+    // Rank on the top list (1 = first). Null for clients who are not on it.
+    rank: full?.rank != null ? Math.round(full.rank) : null,
+    rm_id: rm.rm_id, rm_name: rm.rm_name, top_list_only: Boolean(rm.top_list_only),
     employment_status: employmentOf(queue, queue_reason),
     transfer_status: transferStatusOf(full),
     outreach_status: on_today_list ? outreachStatusOf(client_id) : null,
@@ -191,7 +257,10 @@ export function clientFor(user, id) {
     work: workView(id),
     detail: {
       rank: c.rank, score: c.score, A: c.A_points, B: c.B_points, C: c.C_points,
-      reasons: c.reasons, evidence: c.evidence, messages: c.messages,
+      reasons: c.reasons,
+      evidence: (c.evidence || []).map((e) => (e.quote ? { ...e, quote: stripSignature(e.quote) } : e)),
+      messages: (c.messages || []).map((m) => (m.body ? { ...m, body: stripSignature(m.body) } : m)),
+      human_review: c.human_review || null,
       segment: c.client_segment, best_contact_time: c.best_contact_time,
       preferred_channel: c.preferred_channel, preferred_language: c.preferred_language,
       has_products: c.has_products, conversation_ideas: c.conversation_ideas_for_rm,
@@ -211,10 +280,28 @@ export function casesFor(user) {
   if (user.role === 'advisor') rms = user.referrals_from || [];
   return rms.flatMap((id) => {
     const r = rmById.get(id);
-    const cases = (r?.cases || []).map((k) => ({ ...k, rm_id: r.rm_id, rm_name: r.rm_name }));
+    const cases = (r?.cases || []).map((k) => caseView(k, r));
     // Advisors see only cases routed to a licensed advisor; managers and auditors see all of theirs.
     return user.role === 'advisor' ? cases.filter((k) => /Licensed advisor/i.test(k.queue || k.route || '')) : cases;
   });
+}
+
+// Waiting is counted from the referral, not from the client's message: cases are referred by the monthly run on
+// the snapshot date (AS_OF). The message's own age and the days to any key date are shown separately.
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+function caseView(k, r) {
+  const compliance = COMPLIANCE_REASONS.includes(k.reason);
+  return {
+    ...k,
+    quote: stripSignature(k.quote),
+    rm_id: r.rm_id, rm_name: r.rm_name,
+    referred_on: AS_OF,
+    waiting_days: Math.max(0, dayDiff(AS_OF, today())),
+    message_age_days: k.ts ? Math.max(0, dayDiff(k.ts.slice(0, 10), AS_OF)) : null,
+    days_to_key_date: k.next_key_date ? dayDiff(today(), k.next_key_date) : null,
+    compliance,
+    route_label: compliance ? `${k.route || k.queue} + Compliance` : (k.route || k.queue),
+  };
 }
 
 export function rawClient(id) {
@@ -227,7 +314,7 @@ export function rmName(id) {
 // Every client ID and name in the data, with its book. Used only by the assistant's output check,
 // to remove anything from another manager's book that a model might print.
 export function directory() {
-  return DATA.rms.flatMap((r) => r.book.map((b) => ({ id: b[0], name: b[1], rm_id: r.rm_id })));
+  return ALL_RMS.flatMap((r) => r.book.map((b) => ({ id: b[0], name: b[1], rm_id: r.rm_id })));
 }
 
 // ---------- monthly report ----------
@@ -250,6 +337,7 @@ export function monthlyStatus(r, month = null) {
   const o = r.outreach_status;
   if (state.work?.[r.client_id]?.do_not_contact) return 'out';
   if (month && lastCallIn(r.client_id, month) && !/Licensed advisor|Human first/.test(r.queue)) return 'contacted';
+  if (HUMAN_REVIEW[r.client_id]) return 'case';
   if (r.on_today_list) {
     if (CONTACTED.includes(o)) return 'contacted';
     if (o === 'rejected') return 'rejected';

@@ -64,7 +64,7 @@ function toast(msg) {
 
 const LABEL = {
   pending_approval: 'Draft waiting', approved_pending_send: 'Approved, undo open', sent_test_inbox: 'Sent to test inbox', sent_simulated: 'Sent (simulated)',
-  recorded_in_n8n: 'Approved and recorded in n8n (no email sent)', rejected: 'Rejected', escalated: 'Escalated', call_task: 'Call task', call_logged: 'Call logged', refused_by_recheck: 'Refused by re-check',
+  recorded_in_n8n: 'Approved and recorded in n8n (no email sent)', rejected: 'Rejected', escalated: 'Escalated', call_task: 'Call task', human_review: 'Human review first', call_logged: 'Call logged', refused_by_recheck: 'Refused by re-check',
   said_will_transfer: 'Said they will transfer', transfer_case_open: 'Transfer case open', viewed_transfer_pages: 'Viewed transfer pages', no_transfer_signal: 'No transfer signal',
 };
 const lab = (k) => LABEL[k] || (k ? k.replace(/_/g, ' ') : '—');
@@ -160,15 +160,15 @@ async function home() {
   const span = 90, win = o.priority_window_days;
   const kpi = (href, n, text, art) => `<a class="panel kpi" href="${href}" data-rise><b data-count="${n}">${n}</b><img src="/assets/art/${art}.webp" alt="" width="76" height="76" loading="lazy"><span>${text}</span></a>`;
   const prow = (c) => `<a class="prow" href="#client/${esc(c.client_id)}" data-ch="${esc(c.channel)}" data-held="${c.rule_conflict ? 1 : 0}">
-      <span class="who"><b>${esc(c.name)}</b><span>${esc(c.client_id)} · ${esc(c.channel)}${c.language === 'es' ? ' · Spanish' : ''}</span></span>
+      <span class="who"><b>${c.rank != null ? `<span class="rk">#${c.rank}</span> ` : ''}${esc(c.name)}</b><span>${esc(c.client_id)} · ${esc(c.channel)}${c.language === 'es' ? ' · Spanish' : ''}${ro && c.top_list_only ? ` · ${esc(c.rm_name)}` : ''}</span></span>
       <span class="pts">${c.score}</span>${abc(c)}
       <span class="meta"><span class="pill ${c.rule_conflict ? 'warn' : ''}">${esc(c.rule_conflict ? 'Held for review' : lab(c.outreach_status))}</span></span></a>`;
   const pins = o.deadlines.map((d) => `<a class="pin ${d.days_to_next_key_date <= win ? '' : 'later'}" href="#client/${esc(d.client_id)}" data-x="${(d.days_to_next_key_date / span) * 100}" aria-label="${esc(d.name)}, ${esc(d.next_key_date_type || 'key date')} on ${fmtShort(d.next_key_date)}"><span class="tip">${esc(d.name)} · ${fmtShort(d.next_key_date)}</span></a>`).join('');
   const html = `${disclosure()}
   <section class="hero" data-rise>
     <div class="copy">
-      <h1>${ro ? 'Overview, all demo books' : `${greet()}, ${esc(first)}`}</h1>
-      <p class="sub">Ranked ${fmtDate(o.as_of)} · <b>${o.book_size.toLocaleString()}</b> clients in ${ro ? 'the four demo books' : 'your book'} · <b>${o.today.length}</b> above the cut-off${o.review.drafts ? ` · <b>${o.review.drafts}</b> draft${o.review.drafts === 1 ? '' : 's'} waiting for you` : ''}</p>
+      <h1>${ro ? 'Auditor overview' : `${greet()}, ${esc(first)}`}</h1>
+      <p class="sub">Ranked ${fmtDate(o.as_of)} · <b>${o.book_size.toLocaleString()}</b> clients in ${ro ? 'the four demo books plus the top list' : 'your book'} · <b>${o.today.length}</b> above the cut-off${o.review.drafts ? ` · <b>${o.review.drafts}</b> draft${o.review.drafts === 1 ? '' : 's'} waiting ${ro ? 'for their RM' : 'for you'}` : ''}</p>
       <div class="status3">${n8nPill()}${ro ? '<span class="pill dark">Read-only</span>' : ''}<a class="pill link" href="#report">Monthly report →</a></div>
       ${canAsk() ? `<form class="askbar" id="askbar"><label class="sr" for="askq">Ask NorthGate</label><input id="askq" autocomplete="off" placeholder="Ask: who should I call first today?"><button class="btn btn-dark" type="submit"><span>Ask</span>${TOUCH ? '' : `<kbd>${MAC ? '⌘K' : 'Ctrl K'}</kbd>`}</button></form>` : ''}
     </div>
@@ -176,7 +176,7 @@ async function home() {
   </section>
 
   <div class="grid g4">
-    ${kpi('#clients?list=today&channel=email', o.review.drafts, 'Email drafts waiting for you', 'outreach')}
+    ${kpi('#clients?list=today&channel=email', o.review.drafts, ro ? 'Email drafts waiting for approval' : 'Email drafts waiting for you', 'outreach')}
     ${kpi('#clients?list=today&channel=phone', o.review.calls, 'Call tasks with a script', 'phone-task')}
     ${kpi('#clients?list=today&conflict=1', o.review.conflicts, 'Drafts held: offer wording to confirm', 'approval')}
     ${kpi('#cases', o.review.cases, 'Escalations and human-review cases', 'escalation')}
@@ -184,7 +184,7 @@ async function home() {
 
   <div class="grid g-main" data-mt="16">
     <div class="grid">
-    <section class="panel" data-rise><h2>Priority list <small>${o.today.length} clients above 59 points · sorted by points</small></h2>
+    <section class="panel" data-rise><h2>Priority list <small>${o.today.length} clients above 59 points · in rank order</small></h2>
       ${o.today.length ? `<div class="seg" role="group" aria-label="Filter the priority list">
         <button type="button" aria-pressed="true" data-f="all">All ${o.today.length}</button>
         <button type="button" aria-pressed="false" data-f="email">Email</button>
@@ -238,6 +238,7 @@ async function home() {
 
 // ---------------- clients ----------------
 const COLS = [
+  { k: 'rank', t: 'Rank', cls: 'num', v: (r) => r.rank ?? 9999 },
   { k: 'client_id', t: 'ID', cls: 'id', v: (r) => r.client_id },
   { k: 'name', t: 'Client', cls: 'who', v: (r) => r.name },
   { k: 'score', t: 'Points', cls: 'num', v: (r) => r.score },
@@ -253,6 +254,8 @@ const COLS = [
 ];
 function cell(c, r) {
   switch (c.k) {
+    case 'rank': return r.rank == null ? '<span class="muted" title="Not on the top list">—</span>' : `<b>${r.rank}</b>`;
+    case 'rm': return `${esc(r.rm_name || r.rm_id)}${r.top_list_only ? '<br><span class="muted">Top list only</span>' : ''}`;
     case 'client_id': return esc(r.client_id);
     case 'name': return `<a href="#client/${esc(r.client_id)}"><b>${esc(r.name)}</b></a>${r.language && r.language !== 'en' ? `<br><span class="muted">Prefers ${r.language === 'es' ? 'Spanish' : esc(r.language)}</span>` : ''}`;
     case 'score': return r.score == null ? '<span class="muted" title="Not scored: outside the Email queue scoring">—</span>' : `<b>${r.score}</b>`;
@@ -271,31 +274,38 @@ function cell(c, r) {
 
 async function clients(params) {
   const { rows } = await api('/api/clients');
+  const ro = ME.role === 'auditor';
+  // The auditor reads several books, so the table gets an RM column and an RM filter.
+  const cols = ro ? [...COLS.slice(0, 3), { k: 'rm', t: 'RM', v: (r) => r.rm_name || r.rm_id }, ...COLS.slice(3)] : COLS;
+  const NUM = ['score', 'value', 'rank'];
   let sortKey = params.get('sort') || 'score', dir = sortKey === 'score' ? -1 : 1, shown = rows;
-  const html = `<div class="topline" data-rise><div><h1>Clients</h1><p>${rows.length.toLocaleString()} in ${ME.role === 'auditor' ? 'the demo books' : 'your book'}. Search by name or client ID${TOUCH ? '' : ' (press /)'}. Click a column to sort.</p></div><div class="actions">${n8nPill()}<button class="btn" type="button" id="csv">Export CSV</button></div></div>
+  const outside = rows.filter((r) => r.top_list_only).length;
+  const rms = ro ? [...new Map(rows.map((r) => [r.rm_id, r.rm_name || r.rm_id])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
+  const html = `<div class="topline" data-rise><div><h1>Clients</h1><p>${rows.length.toLocaleString()} in ${ro ? `the four demo books, plus ${outside} top-list clients of other RMs` : 'your book'}. Search by name or client ID${TOUCH ? '' : ' (press /)'}. Click a column to sort.</p></div><div class="actions">${n8nPill()}<button class="btn" type="button" id="csv">Export CSV</button></div></div>
   <form class="filters" id="f" data-rise>
     <div class="field"><label for="q">Search</label><input id="q" type="search" value="${esc(params.get('q') || '')}" placeholder="Name or C1…" autocomplete="off"></div>
-    <div class="field"><label for="list">List</label><select id="list"><option value="">Whole book</option><option value="today">Priority list only</option></select></div>
+    <div class="field"><label for="list">List</label><select id="list"><option value="">${ro ? 'Demo books and top list' : 'My book'}</option><option value="today">${ro ? 'Top list only (all 44)' : 'Priority list only'}</option></select></div>
+    ${ro ? `<div class="field"><label for="rmf">RM</label><select id="rmf"><option value="">All RMs (${rms.length})</option>${rms.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('')}</select></div>` : ''}
     <div class="field"><label for="queue">Queue</label><select id="queue"><option value="">Any queue</option>${[...new Set(rows.map((r) => r.queue))].sort().map((q) => `<option>${esc(q)}</option>`).join('')}</select></div>
     <div class="field"><label for="channel">Channel</label><select id="channel"><option value="">Any</option><option value="email">Email</option><option value="phone">Phone</option></select></div>
     <div class="field"><label for="ended">Contract ended</label><select id="ended"><option value="">Any time</option><option value="90">Last 90 days</option><option value="180">Last 6 months</option><option value="365">Last 12 months</option><option value="active">Still employed (verified)</option></select></div>
     <div class="field"><label for="conflict">Held</label><select id="conflict"><option value="">Any</option><option value="1">Offer wording to confirm</option></select></div>
   </form>
-  <div class="panel" data-rise><div class="table-wrap wide"><table><thead><tr>${COLS.map((c) => `<th class="${c.cls === 'num' ? 'num' : ''} ${c.hide ? 'hide-sm' : ''}" aria-sort="none" data-k="${c.k}"><button type="button" class="sort">${esc(c.t)}${c.gen ? '<sup class="gen">*</sup>' : ''}</button></th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="panel" data-rise><div class="table-wrap wide"><table><thead><tr>${cols.map((c) => `<th class="${c.cls === 'num' ? 'num' : ''} ${c.hide ? 'hide-sm' : ''}" aria-sort="none" data-k="${c.k}"><button type="button" class="sort">${esc(c.t)}${c.gen ? '<sup class="gen">*</sup>' : ''}</button></th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div>
   <p class="muted" id="count" data-mt="10"></p>
   <p class="muted"><sup class="gen">*</sup> Generated demo fields: the synthetic data set has no join, contract-end or award records, so these are made up from the client ID, stay the same on every visit and never affect points.</p></div>`;
   paint(html, () => {
     const f = view.querySelector('#f');
-    for (const k of ['list', 'queue', 'channel', 'conflict']) if (params.get(k)) f.querySelector('#' + k).value = params.get(k);
+    for (const k of ['list', 'queue', 'channel', 'conflict', 'rmf']) if (params.get(k) && f.querySelector('#' + k)) f.querySelector('#' + k).value = params.get(k);
     const asOf = Date.parse('2026-12-11');
     const draw = () => {
-      const q = f.q.value.trim().toLowerCase(), list = f.list.value, queue = f.queue.value, ch = f.channel.value, ended = f.ended.value, cf = f.conflict.value;
-      const col = COLS.find((c) => c.k === sortKey);
-      shown = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.client_id.toLowerCase().includes(q)) && (!list || r.on_today_list) && (!queue || r.queue === queue) && (!ch || r.channel === ch) && (!cf || r.rule_conflict)
+      const q = f.q.value.trim().toLowerCase(), list = f.list.value, queue = f.queue.value, ch = f.channel.value, ended = f.ended.value, cf = f.conflict.value, rmf = f.rmf?.value || '';
+      const col = cols.find((c) => c.k === sortKey);
+      shown = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.client_id.toLowerCase().includes(q)) && (!list || r.on_today_list) && (!rmf || r.rm_id === rmf) && (!queue || r.queue === queue) && (!ch || r.channel === ch) && (!cf || r.rule_conflict)
         && (!ended || (ended === 'active' ? r.employment_status === 'active' : r.profile.contract_end && r.employment_status !== 'active' && asOf - Date.parse(r.profile.contract_end) <= Number(ended) * 864e5)))
-        .sort((a, b) => { const x = col.v(a), y = col.v(b); const num = ['score', 'value'].includes(col.k); return (num ? (x ?? -1) - (y ?? -1) : String(x ?? '').localeCompare(String(y ?? ''))) * dir || (b.score ?? -1) - (a.score ?? -1); });
+        .sort((a, b) => { const x = col.v(a), y = col.v(b); const num = NUM.includes(col.k); return (num ? (x ?? -1) - (y ?? -1) : String(x ?? '').localeCompare(String(y ?? ''))) * dir || (b.score ?? -1) - (a.score ?? -1); });
       view.querySelectorAll('th[data-k]').forEach((th) => th.setAttribute('aria-sort', th.dataset.k === sortKey ? (dir > 0 ? 'ascending' : 'descending') : 'none'));
-      view.querySelector('#rows').innerHTML = shown.slice(0, 300).map((r) => `<tr class="rowlink" data-go="#client/${esc(r.client_id)}">${COLS.map((c) => `<td class="${c.cls || ''} ${c.hide ? 'hide-sm' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length}" class="empty">No clients match.</td></tr>`;
+      view.querySelector('#rows').innerHTML = shown.slice(0, 300).map((r) => `<tr class="rowlink" data-go="#client/${esc(r.client_id)}">${cols.map((c) => `<td class="${c.cls || ''} ${c.hide ? 'hide-sm' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="empty">No clients match.</td></tr>`;
       setList('Clients table', shown.map((r) => r.client_id));
       view.querySelector('#count').textContent = `${shown.length.toLocaleString()} shown${shown.length > 300 ? ' (first 300)' : ''}. Employment is shown as verified only where a synthetic field records it; transfer intent never implies departure.`;
     };
@@ -305,9 +315,9 @@ async function clients(params) {
       draw();
     });
     view.querySelector('#csv').addEventListener('click', () => {
-      const head = ['client_id', 'name', 'points', 'segment', 'joined_generated', 'contract_end_generated', 'awards_generated', 'transferable_value', 'queue', 'transfer', 'outreach', 'next_key_date'];
+      const head = ['rank', 'client_id', 'name', 'rm', 'points', 'segment', 'joined_generated', 'contract_end_generated', 'awards_generated', 'transferable_value', 'queue', 'transfer', 'outreach', 'next_key_date'];
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = [head.join(','), ...shown.map((r) => [r.client_id, r.name, r.score, r.segment, r.profile.joined, r.employment_status === 'active' ? 'still employed' : r.profile.contract_end, r.profile.awards, r.value, r.queue, r.transfer_status, r.rule_conflict ? 'held' : r.outreach_status, r.next_key_date].map(q).join(','))];
+      const lines = [head.join(','), ...shown.map((r) => [r.rank, r.client_id, r.name, r.rm_name || r.rm_id, r.score, r.segment, r.profile.joined, r.employment_status === 'active' ? 'still employed' : r.profile.contract_end, r.profile.awards, r.value, r.queue, r.transfer_status, r.rule_conflict ? 'held' : r.outreach_status, r.next_key_date].map(q).join(','))];
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
       a.download = `northgate-clients-${ME.rm_id || 'all'}.csv`; a.click();
@@ -348,7 +358,7 @@ async function client(id) {
   const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
   CURRENT_CLIENT = { id: c.client_id, name: c.name };
   const d = c.detail;
-  const askBtn = (canAsk() ? `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a><button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
+  const askBtn = (canAsk() ? `${d?.human_review ? '' : `<a class="btn" href="#prep/${esc(c.client_id)}">Prepare for the call</a>`}<button class="btn btn-dark" type="button" data-ask-client>Ask about ${esc(c.name.split(' ')[0])}</button>` : '');
   const head = `${pager(c.client_id)}<div class="topline" data-rise><div><h1>${esc(c.name)}</h1><p>${esc(c.client_id)} · ${esc(c.queue)}${d ? ` · Rank ${d.rank} · prefers ${esc(d.preferred_channel)}, ${d.preferred_language === 'es' ? 'Spanish' : 'English'}, ${esc(d.best_contact_time || '')}` : ''}</p></div>
     <div class="status3"><span class="pill" title="Employment status">Employment: ${c.employment_status ? 'Active' : 'not recorded'}</span><span class="pill" title="Transfer status">Transfer: ${esc(lab(c.transfer_status) || '—')}</span><span class="pill" title="Outreach status">Outreach: ${esc(c.outreach_status ? lab(c.outreach_status) : 'not on list')}</span>${askBtn}</div></div>`;
   const wireAsk = () => view.querySelector('[data-ask-client]')?.addEventListener('click', () => openChat(`Why is ${c.name} (${c.client_id}) on the list, and what did they say most recently?`));
@@ -544,6 +554,8 @@ async function calendarDialog() {
 // ---------------- call prep sheet (printable) ----------------
 async function prep(id) {
   const [c, trail] = await Promise.all([api('/api/clients/' + encodeURIComponent(id)), api('/api/audit?client=' + encodeURIComponent(id)).catch(() => ({ entries: [] }))]);
+  // Human review first: no call script, so there is nothing to prepare. Back to the client page.
+  if (c.detail?.human_review) { location.replace('#client/' + encodeURIComponent(id)); return; }
   const d = c.detail, w = c.work || { notes: [], calls: [], followup: null };
   const lang = d ? (d.preferred_language === 'es' ? 'Spanish' : 'English') : (c.language === 'es' ? 'Spanish' : c.language ? 'English' : 'not recorded');
   const top = d ? [...(d.reasons || [])].sort((a, b) => b.points - a.points).slice(0, 3) : [];
@@ -587,7 +599,7 @@ async function prep(id) {
 
 function draftPanel(c, ro) {
   const d = c.detail;
-  if (d.locked) return `<h2>Outreach locked</h2><div class="notice stop">This case is handled by a licensed advisor or a person. There is no AI draft and no product offer.</div>`;
+  if (d.locked) return `<h2>Outreach locked</h2><div class="notice stop">${d.human_review ? `Human review first. ${esc(d.human_review)} ` : 'This case is handled by a licensed advisor or a person. '}There is no AI draft, no call script and no product offer.</div>`;
   const phone = c.channel === 'phone';
   const flags = [
     d.second_check === 'PASS' ? '<span class="pill live">Second check: pass</span>' : '<span class="pill stop">Second check: fail · blocked</span>',
@@ -753,26 +765,30 @@ async function cases() {
   const { cases, as_of } = await api('/api/cases');
   const asOf = Date.parse(as_of || new Date().toISOString());
   const reasons = [...new Set(cases.map((k) => k.reason))].sort();
-  const waited = (k) => (k.ts ? Math.max(0, Math.round((asOf - Date.parse(k.ts)) / 864e5)) : null);
+  // Waiting counts from the referral (the monthly run), not from the client's message. The server works it out.
+  const waited = (k) => k.waiting_days ?? null;
+  const keyDays = (k) => k.days_to_key_date;
   const canOpen = ME.role !== 'advisor';
-  const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Referrals' : 'Cases'}</h1><p>Locked from outreach. No AI draft, no product offer. Handled by a licensed advisor or a person. Days waiting are counted to ${fmtDate(as_of)}.</p></div>
+  const showRm = ME.role !== 'manager';
+  const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Referrals' : 'Cases'}</h1><p>Locked from outreach. No AI draft, no product offer. Handled by a licensed advisor or a person. Waiting counts from the referral on ${fmtDate(as_of)}; the client's message may be older. Blackout insider cases also go to compliance.</p></div>
     <img class="art" src="/assets/art/advisor.webp" alt="" width="96" height="96"></div>
     <div class="filters" data-rise>
       <div class="field"><label for="cq">Search</label><input id="cq" type="search" placeholder="Client ID or words" autocomplete="off"></div>
       <div class="field"><label for="rf">Reason</label><select id="rf"><option value="">All reasons (${cases.length})</option>${reasons.map((r) => `<option value="${esc(r)}">${esc(r.replace(/_/g, ' '))} (${cases.filter((k) => k.reason === r).length})</option>`).join('')}</select></div>
-      <div class="field"><label for="cs">Sort</label><select id="cs"><option value="urgent">Urgent first</option><option value="oldest">Waiting longest</option><option value="newest">Newest</option></select></div>
+      <div class="field"><label for="cs">Sort</label><select id="cs"><option value="urgent">Urgent first</option><option value="keydate">Key date soonest</option><option value="oldest">Oldest message</option><option value="newest">Newest message</option></select></div>
     </div>
-    <div class="panel" data-rise>${cases.length ? `<p class="muted" id="cc"></p><div class="table-wrap"><table><thead><tr><th>Client</th><th>Reason</th><th>Client's words</th><th class="num">Waiting</th><th class="hide-sm">Date</th>${ME.role === 'advisor' ? '<th>Referred by</th>' : ''}</tr></thead><tbody id="cr"></tbody></table></div>` : '<div class="empty"><img src="/assets/art/escalation.webp" alt="" width="140" height="140">No cases are open.</div>'}</div>`;
+    <div class="panel" data-rise>${cases.length ? `<p class="muted" id="cc"></p><div class="table-wrap"><table><thead><tr><th>Client</th><th>Reason</th><th>Client's words</th><th class="num">Waiting</th><th class="hide-sm">Message date</th>${showRm ? `<th>${ME.role === 'advisor' ? 'Referred by' : 'RM'}</th>` : ''}</tr></thead><tbody id="cr"></tbody></table></div>` : '<div class="empty"><img src="/assets/art/escalation.webp" alt="" width="140" height="140">No cases are open.</div>'}</div>`;
   paint(html, () => {
     if (!cases.length) return;
     const draw = () => {
       const f = view.querySelector('#rf').value, q = view.querySelector('#cq').value.trim().toLowerCase(), sort = view.querySelector('#cs').value;
       const rows = cases.filter((k) => (!f || k.reason === f) && (!q || k.client_id.toLowerCase().includes(q) || (k.quote || '').toLowerCase().includes(q)))
         .sort((a, b) => sort === 'newest' ? Date.parse(b.ts || 0) - Date.parse(a.ts || 0)
-          : sort === 'oldest' ? (waited(b) ?? -1) - (waited(a) ?? -1)
-          : (URGENT.includes(b.reason) - URGENT.includes(a.reason)) || (waited(b) ?? -1) - (waited(a) ?? -1));
-      view.querySelector('#cr').innerHTML = rows.map((k) => { const w = waited(k); return `<tr><td>${canOpen ? `<a href="#client/${esc(k.client_id)}"><b>${esc(k.client_id)}</b></a>` : `<b>${esc(k.client_id)}</b>`}</td><td><span class="pill warn">${esc(k.reason.replace(/_/g, ' '))}</span>${URGENT.includes(k.reason) ? '<br><span class="pill hot" data-mt="4">Urgent</span>' : ''}</td><td>${k.quote ? `<q>${esc(k.quote)}</q><br><span class="muted">${esc(k.message_id || '')}</span>` : `<span class="muted">${NO_DATA}</span>`}</td><td class="num">${w == null ? '—' : `<b class="${w > 30 ? 'late' : ''}">${w}</b> d`}</td><td class="hide-sm">${fmtDate(k.ts)}</td>${ME.role === 'advisor' ? `<td>${esc(k.rm_name)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="6" class="empty">No cases match.</td></tr>';
-      view.querySelector('#cc').textContent = `${rows.length} of ${cases.length} cases · ${cases.filter((k) => URGENT.includes(k.reason)).length} urgent · ${cases.filter((k) => (waited(k) ?? 0) > 30).length} waiting more than 30 days`;
+          : sort === 'oldest' ? Date.parse(a.ts || 0) - Date.parse(b.ts || 0)
+          : sort === 'keydate' ? (keyDays(a) ?? 1e9) - (keyDays(b) ?? 1e9)
+          : (URGENT.includes(b.reason) - URGENT.includes(a.reason)) || (keyDays(a) ?? 1e9) - (keyDays(b) ?? 1e9) || Date.parse(a.ts || 0) - Date.parse(b.ts || 0));
+      view.querySelector('#cr').innerHTML = rows.map((k) => { const w = waited(k), kd = keyDays(k); return `<tr><td>${canOpen ? `<a href="#client/${esc(k.client_id)}"><b>${esc(k.client_id)}</b></a>` : `<b>${esc(k.client_id)}</b>`}</td><td><span class="pill warn">${esc(k.reason.replace(/_/g, ' '))}</span>${URGENT.includes(k.reason) ? '<br><span class="pill hot" data-mt="4">Urgent</span>' : ''}${k.compliance ? '<br><span class="pill stop" data-mt="4">Also sent to compliance</span>' : ''}</td><td>${k.quote ? `<q>${esc(k.quote)}</q><br><span class="muted">${esc(k.message_id || '')}</span>` : `<span class="muted">${NO_DATA}</span>`}</td><td class="num">${w == null ? '—' : `<b class="${w > 30 ? 'late' : ''}">${w}</b> d`}${kd != null ? `<span class="case-wait ${kd <= 14 ? 'soon' : ''}">${kd < 0 ? `key date passed ${-kd} d ago` : `key date in ${kd} d`}</span>` : /sar/.test(k.reason) ? '<span class="case-wait">expiry date: not in the data</span>' : ''}</td><td class="hide-sm">${fmtDate(k.ts)}${k.message_age_days != null ? `<span class="case-wait">${k.message_age_days} d before the referral</span>` : ''}</td>${showRm ? `<td>${esc(k.rm_name)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="6" class="empty">No cases match.</td></tr>';
+      view.querySelector('#cc').textContent = `${rows.length} of ${cases.length} cases · ${cases.filter((k) => URGENT.includes(k.reason)).length} urgent · ${cases.filter((k) => k.compliance).length} also with compliance · ${cases.filter((k) => keyDays(k) != null && keyDays(k) >= 0 && keyDays(k) <= 14).length} with a key date in the next 14 days`;
     };
     ['#rf', '#cs'].forEach((s) => view.querySelector(s).addEventListener('change', draw));
     view.querySelector('#cq').addEventListener('input', draw);

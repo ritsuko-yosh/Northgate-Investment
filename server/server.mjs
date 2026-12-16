@@ -283,7 +283,7 @@ async function api(req, res, url, session) {
   if (p === '/api/overview' && method === 'GET') {
     if (!['manager', 'auditor'].includes(user.role)) return deny(res);
     const book = store.bookFor(user);
-    const today = book.filter((b) => b.on_today_list).sort((a, b) => b.score - a.score);
+    const today = book.filter((b) => b.on_today_list).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.score - a.score);
     const queues = {};
     for (const b of book) queues[b.queue] = (queues[b.queue] || 0) + 1;
     const buckets = [[0, 20], [20, 40], [40, 59], [59, 70], [70, 101]].map(([lo, hi]) => ({ range: hi > 100 ? `${lo}+` : `${lo}–${hi - 1}`, count: book.filter((b) => b.score >= lo && b.score < hi).length }));
