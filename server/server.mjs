@@ -382,6 +382,34 @@ async function api(req, res, url, session) {
       return send(res, 502, { error: `n8n could not send it (${e.code || 'error'}). In n8n, connect Gmail in "NorthGate notices" and publish it.` });
     }
   }
+  // The licensed advisor's case page: only clients referred to this advisor, no drafts, no offers.
+  const mRef = p.match(/^\/api\/referrals\/(C\d{6})(?:\/(outcome|note))?$/);
+  if (mRef) {
+    if (user.role !== 'advisor') return deny(res, 'Only the licensed advisor a client was referred to can open the case.');
+    const [, id, action] = mRef;
+    const ref = store.referralFor(user, id);
+    if (!ref) return send(res, 404, { error: 'No referral with that ID for you.' });
+    if (!action && method === 'GET') {
+      store.log(user, 'Opened referral', { client_id: id, rm_id: ref.rm_id });
+      return send(res, 200, ref);
+    }
+    if (!action || method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req);
+    const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, max);
+    if (action === 'outcome') {
+      const key = String(body.outcome || '');
+      if (!store.REFERRAL_OUTCOMES[key]) return send(res, 400, { error: 'Pick an outcome: called client, resolved or sent to compliance.' });
+      const note = clean(body.note, 600);
+      if (key === 'compliance' && !note) return send(res, 400, { error: 'Say why this goes to compliance.' });
+      if (key === 'resolved' && !note) return send(res, 400, { error: 'Say how it was resolved.' });
+      store.referralOutcome(user, id, key, note);
+      return send(res, 200, { ok: true, message: `${store.REFERRAL_OUTCOMES[key].label}. Saved to the audit log.`, referral: store.referralFor(user, id) });
+    }
+    const text = clean(body.text, 600);
+    if (!text) return send(res, 400, { error: 'Write the note first.' });
+    store.referralNote(user, id, text);
+    return send(res, 200, { ok: true, message: 'Note saved.', referral: store.referralFor(user, id) });
+  }
   const mWork = p.match(/^\/api\/clients\/(C\d{6})\/(note|followup|followup-done|call|contact-ok)$/);
   if (mWork && method === 'POST') {
     if (user.role !== 'manager') return deny(res, 'Only the assigned manager can update this client.');

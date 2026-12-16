@@ -429,6 +429,46 @@ await test('P5', 'Jessica Foster: human review first', 'C121987 (NONE_HUMAN_REVI
   return 'queue "Human first", status human_review, locked, no draft or subject; case PM001062 on Cases';
 });
 
+// ---------------- suggestions pt2, phase 2: the advisor's case page ----------------
+await test('P6', 'Advisor opens only their referrals', 'The advisor opens a referred client with awards, key dates and messages; not another advisor\'s, not a human-first case; managers and the auditor are refused; the data file is not served', async () => {
+  const r = await req(srv, 'GET', '/api/referrals/C104868', { cookie: advisor });
+  must(r.status === 200, `own referral gave ${r.status}`);
+  const j = r.json;
+  must(j.grants.some((g) => g.award_type === 'SAR' && g.sar_effective_expiration), 'no SAR expiry');
+  must(j.key_dates.some((d) => /SAR expiry/.test(d.type) && typeof d.days === 'number'), 'no SAR key date');
+  must(j.messages.length > 0 && j.holdings.length > 0 && j.cases[0].reason === 'expiring_sar', 'missing messages, holdings or reason');
+  must(!/Sent from my|Get Outlook/.test(JSON.stringify(j.messages)), 'signature left in messages');
+  const text = JSON.stringify(j);
+  must(!/"draft"|"subject_line"|offer_id|chosen_offer|date_of_birth|personal_email|salary/.test(text), 'draft, offer or personal field in the case');
+  must((await req(srv, 'GET', '/api/referrals/C102578', { cookie: advisor })).status === 404, "opened Nikhil's referral (not covered)");
+  must((await req(srv, 'GET', '/api/referrals/C104355', { cookie: advisor })).status === 404, 'opened a human-first case');
+  must((await req(srv, 'GET', '/api/referrals/C104868', { cookie: pablo })).status === 403, 'manager opened the advisor case page');
+  must((await req(srv, 'GET', '/api/referrals/C104868', { cookie: auditor })).status === 403, 'auditor opened the advisor case page');
+  for (const p of ['/referrals.json', '/server/data/referrals.json', '/data/referrals.json']) must((await req(srv, 'GET', p)).status === 404, `${p} served`);
+  return `C104868: ${j.grants.length} awards, ${j.key_dates.length} key dates, ${j.messages.length} messages, ${j.holdings.length} accounts; other advisor's and human-first 404; manager and auditor 403; file 404`;
+});
+await test('P7', 'Referral outcomes are recorded', 'Resolved and Sent to compliance need a note; Called client works without one; each outcome is in the audit log without the note text and shows on Referrals', async () => {
+  const out = (body) => req(srv, 'POST', '/api/referrals/C104868/outcome', { cookie: advisor, body });
+  must((await out({ outcome: 'resolved' })).status === 400, 'resolved without a note accepted');
+  must((await out({ outcome: 'compliance' })).status === 400, 'compliance without a note accepted');
+  must((await out({ outcome: 'sell_now' })).status === 400, 'unknown outcome accepted');
+  const called = await out({ outcome: 'called' });
+  must(called.status === 200 && called.json.referral.outcome.status === 'contacted', 'called not saved');
+  const note = 'Explained the SAR deadline; client will decide by Friday.';
+  const res = await out({ outcome: 'resolved', note });
+  must(res.status === 200 && res.json.referral.outcome.status === 'resolved' && res.json.referral.outcome.notes[0].text === note, 'resolved not saved');
+  must((await req(srv, 'POST', '/api/referrals/C104868/note', { cookie: advisor, body: { text: '' } })).status === 400, 'empty note accepted');
+  must((await req(srv, 'POST', '/api/referrals/C102578/outcome', { cookie: advisor, body: { outcome: 'called' } })).status === 404, 'outcome on a client not referred to them');
+  const list = (await req(srv, 'GET', '/api/cases', { cookie: advisor })).json.cases;
+  must(list.find((k) => k.client_id === 'C104868').outcome === 'resolved', 'Referrals list does not show the outcome');
+  const log = (await req(srv, 'GET', '/api/audit', { cookie: advisor })).json.entries.filter((e) => e.client_id === 'C104868');
+  must(log.some((e) => e.action === 'Referral: called client') && log.some((e) => e.action === 'Referral: resolved') && log.some((e) => e.action === 'Opened referral'), 'audit entries missing');
+  must(!JSON.stringify(log).includes('client will decide'), 'note text in the audit log');
+  const rmLog = (await req(srv, 'GET', '/api/audit', { cookie: pablo })).json.entries;
+  must(rmLog.some((e) => e.client_id === 'C104868' && e.action === 'Referral: resolved'), "the RM does not see the advisor's outcome");
+  return 'missing notes 400; called → contacted; resolved with note → resolved; audit has open, called, resolved (no note text); RM sees it';
+});
+
 // ---------------- report ----------------
 srv.child.kill(); short.child.kill();
 rmSync(srv.varDir, { recursive: true, force: true }); rmSync(short.varDir, { recursive: true, force: true });

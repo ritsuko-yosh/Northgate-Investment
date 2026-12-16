@@ -301,7 +301,65 @@ function caseView(k, r) {
     days_to_key_date: k.next_key_date ? dayDiff(today(), k.next_key_date) : null,
     compliance,
     route_label: compliance ? `${k.route || k.queue} + Compliance` : (k.route || k.queue),
+    outcome: state.referrals?.[k.client_id]?.status || 'open',
   };
+}
+
+// ---------- referrals: the licensed advisor's case page ----------
+// referrals.json is built by tools/build_referrals.py: holdings, grants, key dates and messages for referred clients
+// only. It stays on the server and is handed out one client at a time, to the advisor the client was referred to.
+const REF_FILE = path.join(ROOT, 'server/data/referrals.json');
+const REFERRALS = existsSync(REF_FILE) ? JSON.parse(readFileSync(REF_FILE, 'utf8')).clients : {};
+export const REFERRAL_OUTCOMES = {
+  called: { label: 'Called client', status: 'contacted' },
+  resolved: { label: 'Resolved', status: 'resolved' },
+  compliance: { label: 'Sent to compliance', status: 'with_compliance' },
+};
+export const REFERRAL_STATUS = { open: 'Open', contacted: 'Client called', resolved: 'Resolved', with_compliance: 'With compliance' };
+function referralState(id) {
+  state.referrals ||= {};
+  return (state.referrals[id] ||= { status: 'open', events: [], notes: [] });
+}
+export function referralFor(user, id) {
+  if (user.role !== 'advisor') return null;
+  const cases = casesFor(user).filter((k) => k.client_id === id);
+  if (!cases.length) return null;
+  const r = REFERRALS[id] || null;
+  const rm = rmById.get(cases[0].rm_id);
+  const t = today();
+  const st = state.referrals?.[id] || { status: 'open', events: [], notes: [] };
+  return {
+    client_id: id,
+    name: r?.name || rm?.book.find((b) => b[0] === id)?.[1] || null,
+    rm_id: cases[0].rm_id, rm_name: cases[0].rm_name,
+    cases,
+    profile: r?.profile || null,
+    key_dates: (r?.key_dates || []).map((d) => ({ ...d, days: dayDiff(t, d.date) })),
+    grants: r?.grants || [],
+    holdings: r?.holdings || [],
+    messages: (r?.messages || []).map((m) => ({ ...m, body: stripSignature(m.body) })),
+    outcome: { status: st.status, label: REFERRAL_STATUS[st.status], events: st.events.slice(-30).reverse(), notes: st.notes.slice(-30).reverse() },
+    limits: 'No AI drafts and no product offers. You see only clients referred to you.',
+  };
+}
+// Outcomes and notes are written by the advisor. The note text stays on the case; the audit log records the action.
+export function referralOutcome(user, id, key, note) {
+  const o = REFERRAL_OUTCOMES[key];
+  const st = referralState(id);
+  const ts = new Date().toISOString();
+  st.status = o.status;
+  st.events.push({ ts, by: user.name, outcome: key, label: o.label });
+  if (note) st.notes.push({ ts, by: user.name, text: note, outcome: key });
+  saveState();
+  const rm_id = casesFor(user).find((k) => k.client_id === id)?.rm_id || null;
+  log(user, `Referral: ${o.label.toLowerCase()}`, { client_id: id, rm_id, detail: note ? `${o.label}; note of ${note.length} characters stays on the case` : o.label });
+}
+export function referralNote(user, id, text) {
+  const st = referralState(id);
+  st.notes.push({ ts: new Date().toISOString(), by: user.name, text });
+  saveState();
+  const rm_id = casesFor(user).find((k) => k.client_id === id)?.rm_id || null;
+  log(user, 'Referral: note added', { client_id: id, rm_id, detail: `${text.length} characters (note text stays on the case)` });
 }
 
 export function rawClient(id) {

@@ -591,3 +591,13 @@ ol.trail li .muted { font-size: 12px; }
 .prow .who .rk { color: var(--ink-3); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .case-wait { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .case-wait.soon { color: var(--stop); font-weight: 600; }
+
+/* Referral case page (licensed advisor) */
+.ref-why + .ref-why { margin-top: 14px; padding-top: 14px; box-shadow: 0 -1px 0 var(--panel-2); }
+.ref-why q { display: block; margin: 8px 0 4px; font-size: 15px; line-height: 1.5; }
+.ref-why small { display: block; color: var(--ink-3); font-size: 12px; }
+.ref-dates li, .ref-acc li { align-items: center; }
+.ref-acc li > span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.ref-out .field textarea { min-height: 110px; }
+.ref-btns .btn { flex: 1 1 auto; }
+.ref-grants td.nw, .ref-grants td.num { white-space: nowrap; }
