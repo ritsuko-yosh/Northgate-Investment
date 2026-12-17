@@ -36,10 +36,19 @@ function sameSecret(a, b) {
   const hb = createHash('sha256').update(String(b)).digest();
   return timingSafeEqual(ha, hb);
 }
-// Grader sign-in. GRADER_PASSCODE opens a read-only auditor session without the one-time code, so the professor can
-// mark the site alone. Off when the variable is blank or equal to the demo passcode.
-const GRADER = { username: 'grader', name: 'Grader', role: 'auditor', grader: true, photo: null };
+// Grader sign-in. GRADER_PASSCODE skips the one-time code, so the professor can mark the site alone. The grader
+// signs in as whichever demo person is picked on the sign-in page and gets exactly that person's rights, no more:
+// the server still enforces every role rule. Off when the variable is blank or equal to the demo passcode.
 const GRADER_NOTICE = 'Grader access: one-time code skipped for grading. Normal users must use MFA.';
+const ROLE_LABEL = { manager: 'Relationship manager', advisor: 'Licensed advisor', auditor: 'Auditor', admin: 'Admin', client: 'Client' };
+// What each demo person shows, in plain words, for the guide in the grader bar. Feature names only: no secrets.
+const GRADER_GUIDE = [
+  { role: 'manager', who: 'Pablo, Jun, Nikhil, Pooja or Pamela', what: 'The main workspace. A ranked list of former employees who may move their shares, why each one is on it, a drafted email or call script to approve, edit, reject or escalate, follow-ups, the monthly report and Ask NorthGate.' },
+  { role: 'advisor', who: 'Avery Brooks', what: 'Referrals from the relationship managers and the Offers page. Approving Vikram Cook\'s offer here is what makes the note appear on his Transfer page.' },
+  { role: 'auditor', who: 'Rowan Ellis', what: 'Read-only oversight: every book, every case and the full audit log of who did what and when. Nothing can be approved or changed.' },
+  { role: 'admin', who: 'Casey Morgan', what: 'Users and integrations, AI connections (the firm\'s own Claude, ChatGPT or Gemini key) and the admin log. No client data, on purpose.' },
+  { role: 'client', who: 'Vikram Cook', what: 'The client portal: accounts, key dates, view-only messages, guides and the Transfer page, where the approved advisor note appears with its entrance.' },
+];
 const graderOn = () => Boolean(config.graderPasscode) && Boolean(config.demoPasscode) && !sameSecret(config.graderPasscode, config.demoPasscode);
 // Wrong passcodes per visitor address: 5 within 15 minutes lock every passcode but the demo one (so the grader
 // passcode too) for 15 minutes. A short passcode is easy to guess on a public site; this makes guessing slow.
@@ -216,11 +225,14 @@ async function api(req, res, url, session) {
       if (passcodeLocked(ip)) return send(res, 429, { error: 'Too many wrong tries. Wait 15 minutes.' });
       if (!isGrader) { wrongPasscode(ip); return send(res, 401, { error: 'Wrong passcode.' }); }
       wrongTries.delete(ip);
+      const picked = userByName.get(String(username || ''));
+      if (!picked) return send(res, 401, { error: 'That sign-in did not match.' });
+      const g = { ...picked, grader: true };
       const sid = randomBytes(32).toString('hex');
-      sessions.set(sid, { user: GRADER, created: Date.now(), seen: Date.now() });
-      store.log(GRADER, 'Grader signed in', { detail: 'One-time code skipped for grading (grader passcode). Read-only auditor access.' });
-      console.log('[grader] signed in: one-time code skipped, read-only auditor session');
-      return send(res, 200, { user: publicUser(GRADER), grader: true }, { 'Set-Cookie': cookie(sid, config.sessionMaxHours * 3600) });
+      sessions.set(sid, { user: g, created: Date.now(), seen: Date.now() });
+      store.log(g, 'Grader signed in', { detail: `One-time code skipped for grading (grader passcode). Signed in as ${picked.name}, ${ROLE_LABEL[picked.role] || picked.role}, with that person's rights.` });
+      console.log(`[grader] signed in as ${picked.username}: one-time code skipped`);
+      return send(res, 200, { user: publicUser(g), grader: true }, { 'Set-Cookie': cookie(sid, config.sessionMaxHours * 3600) });
     }
     const u = userByName.get(String(username || ''));
     if (!u) return send(res, 401, { error: 'That sign-in did not match.' });
@@ -279,7 +291,7 @@ async function api(req, res, url, session) {
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
   }
   if (p === '/api/me' && method === 'GET') {
-    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo(), notice: user.grader ? GRADER_NOTICE : null });
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo(), notice: user.grader ? GRADER_NOTICE : null, grader: user.grader ? { as: user.name, role: ROLE_LABEL[user.role] || user.role, guide: GRADER_GUIDE } : null });
   }
 
   // ---- the client portal (demo client sign-in) ----
@@ -786,5 +798,5 @@ server.listen(config.port, config.host, () => {
   console.log(`NorthGate running at http://${config.host}:${config.port}`);
   console.log(`n8n: ${n8n.status().mode} mode${n8n.status().mode === 'demo' ? ' (set N8N_* in .env to connect)' : ''}`);
   if (!config.demoPasscode) console.log('Sign-in disabled: set DEMO_PASSCODE in .env');
-  if (config.graderPasscode) console.log(graderOn() ? 'Grader sign-in: on (read-only, one-time code skipped, every use is logged)' : 'Grader sign-in: off (GRADER_PASSCODE must differ from DEMO_PASSCODE)');
+  if (config.graderPasscode) console.log(graderOn() ? 'Grader sign-in: on (one-time code skipped, signs in as the person picked, every use is logged)' : 'Grader sign-in: off (GRADER_PASSCODE must differ from DEMO_PASSCODE)');
 });

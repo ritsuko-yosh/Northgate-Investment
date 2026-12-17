@@ -971,3 +971,14 @@ html.rm .pt-site *, html.rm .pt-site *::before, html.rm .pt-site *::after { anim
 @container main (max-width: 520px) { .ai-pick { grid-template-columns: 1fr; } .ai-go { grid-template-columns: 1fr; } .ai-row { grid-template-columns: 38px minmax(0, 1fr); } .ai-acts { grid-column: 1 / -1; justify-items: start; grid-auto-flow: column; justify-content: space-between; align-items: center; } .ai-facts ul { grid-template-columns: 1fr; } }
 .pt-nb .pt-meet { margin: 10px 0 0; } .pt-nb .pt-meet .pt-call { margin: 0; }
 @container main (max-width: 520px) { .grader-bar { position: static; } }
+
+/* Grader bar: who the grader is signed in as, and a fold-out guide to what each demo person shows. */
+.grader-bar .gb-msg { flex: 1 1 260px; }
+.grader-bar .gb-guide { flex: 1 1 100%; font-weight: 500; }
+.grader-bar .gb-guide summary { cursor: pointer; font-weight: 700; width: fit-content; padding: 2px 0; }
+.grader-bar .gb-guide ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.grader-bar .gb-guide li { background: rgba(255, 255, 255, .62); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; color: var(--ink); font-size: 13.5px; line-height: 1.45; }
+.grader-bar .gb-guide li.on { box-shadow: inset 0 0 0 2px var(--warn); }
+.grader-bar .gb-guide li b { font-weight: 700; }
+.grader-bar .gb-guide p { margin: 10px 0 2px; font-size: 13px; }
+.grader-bar.pt-grader { position: static; margin: 0; border-radius: 0; padding: 10px clamp(16px, 4vw, 40px); box-shadow: none; }
