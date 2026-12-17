@@ -131,7 +131,7 @@ const audit = existsSync(AUDIT_FILE)
   : [];
 export function log(actor, action, { client_id = null, detail = '', rm_id = null } = {}) {
   // Short, structured entries only: no message text, no keys, no workflow definitions.
-  const entry = { ts: new Date().toISOString(), actor: actor?.username || 'system', role: actor?.role || 'system', rm_id: rm_id || actor?.rm_id || null, action, client_id, detail: String(detail).slice(0, 240) };
+  const entry = { ts: new Date().toISOString(), actor: actor?.username || 'system', role: actor?.role || 'system', rm_id: rm_id || actor?.rm_id || null, action, client_id, detail: String(detail).slice(0, 240), ...(actor?.grader ? { grader: true } : {}) };
   audit.push(entry);
   appendFileSync(AUDIT_FILE, JSON.stringify(entry) + '\n');
   return entry;

@@ -8,7 +8,7 @@ const money = (n) => (n == null ? '—' : '$' + Math.round(n).toLocaleString('en
 const fmtDate = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const fmtShort = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—');
 const fmtTime = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
-let ME = null, N8N = 'demo', NOTICE = null, CURRENT_CLIENT = null, lastRoute = '';
+let ME = null, N8N = 'demo', NOTICE = null, GRADER = null, CURRENT_CLIENT = null, lastRoute = '';
 
 // ---------------- platform and motion ----------------
 // pref.js decides: the device's Reduce Motion setting by default, or the person's Motion switch.
@@ -40,7 +40,7 @@ function animateIn(root = view) {
 
 // Swap the page content inside a view transition when the browser has one (Chrome, Edge, Safari 18+).
 function paint(html, after) {
-  const swap = () => { view.innerHTML = (NOTICE ? `<div class="grader-bar" role="status"><span class="gb-tag">Grader</span><span>${esc(NOTICE)}</span><span class="gb-ro">Read-only</span></div>` : '') + html; view.querySelector('[data-dismiss]')?.addEventListener('click', (e) => e.target.closest('.disclosure').remove()); after?.(); animateIn(); };
+  const swap = () => { view.innerHTML = graderBar() + html; view.querySelector('[data-dismiss]')?.addEventListener('click', (e) => e.target.closest('.disclosure').remove()); after?.(); animateIn(); };
   if (!REDUCED && document.startViewTransition && view.dataset.ready) document.startViewTransition(swap);
   else { swap(); if (!REDUCED) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); } }
   view.dataset.ready = '1';
@@ -85,7 +85,7 @@ const canAsk = () => ['manager', 'auditor'].includes(ME?.role);
 // ---------------- shell ----------------
 async function boot() {
   const me = await api('/api/me');
-  ME = me.user; N8N = me.n8n.mode; NOTICE = me.notice || null;
+  ME = me.user; N8N = me.n8n.mode; NOTICE = me.notice || null; GRADER = me.grader || null;
   if (ME.role === 'client') return location.replace('/portal/');
   const links = {
     manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
@@ -101,7 +101,7 @@ async function boot() {
   const tabs = document.getElementById('tabs');
   tabs.innerHTML = tabItems.join('');
   tabs.style.gridTemplateColumns = `repeat(${tabItems.length}, 1fr)`;
-  const role = { manager: `Relationship manager · ${ME.rm_id}`, auditor: ME.grader ? 'Grader · read-only auditor' : 'Auditor · read-only', advisor: 'Licensed advisor', admin: 'Admin' }[ME.role];
+  const role = { manager: `Relationship manager · ${ME.rm_id}`, auditor: 'Auditor · read-only', advisor: 'Licensed advisor', admin: 'Admin' }[ME.role];
   document.getElementById('me').innerHTML = `${ME.photo ? `<img src="${esc(ME.photo)}" alt="">` : `<span class="avatar">${esc(ME.name[0])}</span>`}
     <div><b>${esc(ME.name)}</b><small>${esc(role)}</small></div><button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Motion</button><button type="button" id="signout">Sign out</button>`;
   window.ngMotion?.paint();
@@ -117,6 +117,14 @@ async function boot() {
     if (a) { e.preventDefault(); location.hash = a.getAttribute('href'); }
   });
   route();
+}
+
+// Grader bar: the notice, who the grader is signed in as, and a fold-out guide to what each demo person shows.
+function graderBar() {
+  if (!NOTICE) return '';
+  const g = GRADER;
+  const guide = g ? `<details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${x.role === ME.role ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul><p>To see another one: sign out, pick that person and type the grader passcode again.</p></details>` : '';
+  return `<div class="grader-bar" role="status"><span class="gb-tag">Grader</span><span class="gb-msg">${esc(NOTICE)}</span>${g ? `<span class="gb-ro">Signed in as ${esc(g.as)} · ${esc(g.role)}</span>` : ''}${guide}</div>`;
 }
 
 function disclosure() {
@@ -1183,7 +1191,7 @@ async function aiConnections(state) {
   <section class="panel ai-facts" data-rise><h2>How keys are kept <small>the same rules for every provider</small></h2>
     <ul><li><b>Encrypted at rest</b><span>AES-256-GCM. The secret that unlocks them lives only in the server environment.</span></li>
     <li><b>Last 4 only</b><span>The full key never returns to a browser, the logs or an AI model.</span></li>
-    <li><b>Admin only</b><span>Relationship managers, advisors, the auditor, the grader and clients are refused by the server.</span></li>
+    <li><b>Admin only</b><span>Relationship managers, advisors, the auditor and clients are refused by the server.</span></li>
     <li><b>Every change logged</b><span>Who added, changed, tested or removed a key, and when. Never the key.</span></li></ul>
   </section>`;
   paint(html, () => {

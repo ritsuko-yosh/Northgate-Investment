@@ -99,13 +99,13 @@ $('step-1').addEventListener('submit', async (e) => {
   try {
     const r = await post('/api/auth/start', { username: picked.value, passcode: pw.value });
     if (r.user) {
-      // The server recognised the grader passcode: no one-time code, a read-only session opens at once.
+      // The server recognised the grader passcode: no one-time code, signed in as the person picked.
       pw.value = '';
       setStep(3); steps[1].classList.add('done'); steps[2].classList.add('done');
       await show($('step-1'), $('step-3'));
       $('step-3').focus();
       await wait(MOTION ? 900 : 200);
-      return location.replace('/app/');
+      return location.replace(r.user.role === 'client' ? '/portal/' : '/app/');
     }
     challenge = r.challenge;
     $('code-where').textContent = r.delivery === 'email'

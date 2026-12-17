@@ -303,5 +303,12 @@ document.getElementById('pt-out').addEventListener('click', async () => { try { 
 api('/api/me').then(async (me) => {
   if (me.user.role !== 'client') return location.replace('/app/');
   ME = await api('/api/portal');
+  if (me.notice && me.grader) {
+    // Grader session: the same bar as in the staff workspace, above the portal.
+    const g = me.grader, bar = document.createElement('div');
+    bar.className = 'grader-bar pt-grader'; bar.setAttribute('role', 'status');
+    bar.innerHTML = `<span class="gb-tag">Grader</span><span class="gb-msg">${esc(me.notice)}</span><span class="gb-ro">Signed in as ${esc(g.as)} · ${esc(g.role)}</span><details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${x.role === 'client' ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul><p>To see another one: sign out, pick that person and type the grader passcode again. For the Transfer note, sign in as Avery Brooks first and approve Vikram Cook's offer.</p></details>`;
+    document.body.prepend(bar);
+  }
   return route();
 }).catch((x) => { if (x.message !== 'signed out') toast(x.message); });

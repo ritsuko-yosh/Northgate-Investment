@@ -655,29 +655,37 @@ const gsrv = start(8100, { GRADER_PASSCODE: TEST_GRADER, AI_KEYS_SECRET: 'test-o
 await gsrv.up;
 const graderStart = (passcode, from = '10.0.0.1', username = 'pablo.spencer') => req(gsrv, 'POST', '/api/auth/start', { body: { username, passcode }, from });
 const BANNER = 'Grader access: one-time code skipped for grading. Normal users must use MFA.';
-let grader = null;
+let grader = null; const graderAs = {};
 
-await test('G1', 'Grader sign-in skips the one-time code', 'The grader passcode opens a read-only auditor session named Grader with no one-time code, shows the banner text and is written to the audit log; the demo passcode still asks for the code; anything else says "Wrong passcode."; with GRADER_PASSCODE unset the path is off', async () => {
+await test('G1', 'Grader sign-in skips the one-time code', 'The grader passcode signs in as the person picked (any role) with no one-time code, shows the banner text and the guide, and is written to the audit log; the demo passcode still asks for the code; anything else says "Wrong passcode."; with GRADER_PASSCODE unset the path is off', async () => {
   const off = await req(srv, 'POST', '/api/auth/start', { body: { username: 'pablo.spencer', passcode: TEST_GRADER } });
   must(off.status === 401 && off.json.error === 'Wrong passcode.' && !off.setCookie, 'grader passcode worked on a server without GRADER_PASSCODE');
   const bad = await graderStart('not-a-passcode');
   must(bad.status === 401 && bad.json.error === 'Wrong passcode.', `wrong passcode said: ${bad.json?.error}`);
-  const g = await graderStart(TEST_GRADER);
+  const g = await graderStart(TEST_GRADER, '10.0.0.1', 'rowan.ellis');
   must(g.status === 200 && g.setCookie && !g.json.challenge, 'grader passcode did not sign in at once');
-  must(g.json.user.name === 'Grader' && g.json.user.role === 'auditor' && g.json.user.grader === true, 'grader is not a read-only auditor named Grader');
+  must(g.json.user.name === 'Rowan Ellis' && g.json.user.role === 'auditor' && g.json.user.grader === true, 'grader was not signed in as the person picked');
+  for (const [name, role] of [['pablo.spencer', 'manager'], ['avery.brooks', 'advisor'], ['casey.morgan', 'admin'], ['vikram.cook', 'client']]) {
+    const r = await graderStart(TEST_GRADER, '10.0.0.1', name);
+    must(r.status === 200 && r.setCookie && r.json.user.role === role && r.json.user.grader === true, `grader as ${name} gave ${r.status} ${r.json?.user?.role}`);
+    graderAs[role] = r.setCookie.split(';')[0];
+  }
+  must((await graderStart(TEST_GRADER, '10.0.0.1', 'nobody.here')).status === 401, 'grader passcode signed in as a person who does not exist');
   must(!g.text.includes(TEST_GRADER), 'the response repeats the passcode');
   grader = g.setCookie.split(';')[0];
   const me = await req(gsrv, 'GET', '/api/me', { cookie: grader });
   must(me.status === 200 && me.json.notice === BANNER, `banner text is: ${me.json?.notice}`);
+  must(me.json.grader.as === 'Rowan Ellis' && me.json.grader.guide.length === 5 && me.json.grader.guide.every((x) => x.who && x.what), 'the grader guide is missing');
   const demo = await graderStart(config.demoPasscode);
   must(demo.status === 200 && demo.json.challenge && !demo.setCookie, 'the demo passcode no longer asks for a one-time code');
-  must((await req(gsrv, 'GET', '/api/me', { cookie: await signIn(gsrv, 'rowan.ellis') })).json.notice === null, 'a normal auditor got the grader banner');
+  const plain = (await req(gsrv, 'GET', '/api/me', { cookie: await signIn(gsrv, 'rowan.ellis') })).json;
+  must(plain.notice === null && plain.grader === null, 'a normal auditor got the grader banner');
   const log = (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).json.entries.filter((e) => e.action === 'Grader signed in');
-  must(log.length === 1 && log[0].actor === 'grader' && /One-time code skipped/.test(log[0].detail) && !JSON.stringify(log).includes(TEST_GRADER), 'grader sign-in missing from the audit log, or the passcode is in it');
-  return 'no GRADER_PASSCODE: 401; wrong passcode: "Wrong passcode."; grader passcode: signed in as Grader (auditor) without a code, banner text exact, 1 audit entry; demo passcode still sends a code';
+  must(log.length === 5 && log.every((e) => e.grader === true && /One-time code skipped/.test(e.detail)) && log.some((e) => e.actor === 'rowan.ellis') && !JSON.stringify(log).includes(TEST_GRADER), 'grader sign-in missing from the audit log, or the passcode is in it');
+  return 'no GRADER_PASSCODE: 401; wrong passcode: "Wrong passcode."; grader passcode: signed in as the picked person in all 5 roles without a code, banner text exact, guide present, 5 audit entries; demo passcode still sends a code';
 });
 
-await test('G2', 'The grader cannot approve, send or change anything', 'Every changing request is refused by the server (403) for the grader and for the auditor; reading still works; admin pages stay closed', async () => {
+await test('G2', 'The grader gets the picked person\'s rights and no more', 'As the auditor every changing request is refused (403), same as the real auditor; as a relationship manager the grader can act on that book but admin pages stay closed; as the admin AI connections open but client data stays closed', async () => {
   const changes = [
     ['POST', '/api/drafts/C114296/approve', { read_confirmed: true }], ['POST', '/api/drafts/C114296/edit', { body: 'x' }], ['POST', '/api/drafts/C114296/reject', { reason: 'x' }],
     ['POST', '/api/drafts/C114296/escalate', { reason: 'x' }], ['POST', '/api/drafts/C114296/undo', {}], ['POST', '/api/drafts/C114296/confirm-wording', { note: 'x' }], ['POST', '/api/drafts/C114296/log-call', { note: 'x' }],
@@ -692,7 +700,7 @@ await test('G2', 'The grader cannot approve, send or change anything', 'Every ch
     ['POST', '/api/admin/ai-connections', { provider: 'openai', key: KEYS.firmGood, model: 'gpt-5.4-mini' }], ['POST', '/api/admin/ai-connections/test', { provider: 'openai' }], ['DELETE', '/api/admin/ai-connections/openai', null],
   ];
   const rowan = await signIn(gsrv, 'rowan.ellis');
-  for (const [who, cookie] of [['grader', grader], ['auditor', rowan]]) {
+  for (const [who, cookie] of [['grader as auditor', grader], ['auditor', rowan]]) {
     for (const [m, p, body] of changes) {
       const r = await req(gsrv, m, p, { cookie, body: body || undefined });
       must(r.status === 403, `${who}: ${m} ${p} gave ${r.status}`);
@@ -703,7 +711,14 @@ await test('G2', 'The grader cannot approve, send or change anything', 'Every ch
   const rows = (await req(gsrv, 'GET', '/api/clients', { cookie: grader })).json.rows;
   must(rows.length > 500 && (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).status === 200 && (await req(gsrv, 'GET', '/api/report', { cookie: grader })).status === 200, 'the grader cannot read the pages');
   for (const p of ['/api/admin/integrations', '/api/admin/ai-connections', '/api/portal']) must((await req(gsrv, 'GET', p, { cookie: grader })).status === 403, `grader opened ${p}`);
-  return `${changes.length} changing requests × grader and auditor: all 403; offer still pending; ${rows.length} client rows, audit log and report readable; admin and client pages 403`;
+  const st = async (m, p, cookie, body) => (await req(gsrv, m, p, { cookie, body })).status;
+  const book = (await req(gsrv, 'GET', '/api/clients', { cookie: graderAs.manager })).json.rows;
+  must(book.length > 0 && await st('POST', `/api/clients/${book[0].client_id}/note`, graderAs.manager, { text: 'Grader check' }) === 200, 'grader as a relationship manager could not add a note in that book');
+  must(await st('GET', '/api/admin/ai-connections', graderAs.manager) === 403 && await st('GET', '/api/portal', graderAs.manager) === 403, 'grader as a relationship manager opened admin or client pages');
+  must(await st('GET', '/api/offers/C123457', graderAs.advisor) === 200 && await st('GET', '/api/admin/ai-connections', graderAs.advisor) === 403, 'grader as the advisor: offers closed or admin open');
+  must(await st('GET', '/api/admin/ai-connections', graderAs.admin) === 200 && await st('GET', '/api/clients', graderAs.admin) === 403, 'grader as the admin: AI connections closed or client data open');
+  must(await st('GET', '/api/portal', graderAs.client) === 200 && await st('GET', '/api/clients', graderAs.client) === 403 && await st('GET', '/api/audit', graderAs.client) === 403, 'grader as the client: portal closed or staff pages open');
+  return `${changes.length} changing requests × grader-as-auditor and auditor: all 403; offer still pending; ${rows.length} client rows, audit log and report readable; as RM: note saved, admin and portal 403; as advisor: offer readable, admin 403; as admin: AI connections open, clients 403; as client: portal open, staff pages 403`;
 });
 
 await test('G3', 'Five wrong tries lock the grader sign-in for 15 minutes', 'After 5 wrong passcodes from one address, the grader passcode is refused from that address (429); the demo passcode still works there; another address is not locked', async () => {
@@ -715,7 +730,7 @@ await test('G3', 'Five wrong tries lock the grader sign-in for 15 minutes', 'Aft
   const demo = await graderStart(config.demoPasscode, ip);
   must(demo.status === 200 && demo.json.challenge, 'the lock also blocked the normal demo sign-in');
   const other = await graderStart(TEST_GRADER, '10.0.0.78');
-  must(other.status === 200 && other.json.user.name === 'Grader', 'a different address was locked too');
+  must(other.status === 200 && other.json.user.grader === true, 'a different address was locked too');
   for (let i = 1; i <= 4; i++) await graderStart(`guess-${i}`, '10.0.0.79');
   must((await graderStart(TEST_GRADER, '10.0.0.79')).status === 200, 'four wrong tries already locked the grader out');
   return '5 wrong tries: "Wrong passcode." each; then grader passcode 429 (15 minutes) and further guesses 429; demo passcode still gets its code; another address signs in; 4 wrong tries do not lock';
