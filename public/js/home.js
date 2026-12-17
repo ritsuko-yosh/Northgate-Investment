@@ -32,6 +32,88 @@ const introDone = root.classList.contains('intro-play')
   });
 })();
 
+// ---------------- what-if score: untick a reason and the ring, the bars and the total follow ----------------
+// A view only: nothing is stored and Luis's real score stays 73.
+(function whatIf() {
+  const checks = [...document.querySelectorAll('.reason input[type="checkbox"]')];
+  const total = document.querySelector('.pv-total b');
+  const state = document.getElementById('whatif-state');
+  const reset = document.getElementById('whatif-reset');
+  if (!checks.length || !total || !state || !reset) return;
+  const GROUPS = [['intent', 40], ['behavior', 40], ['relationship', 20]];
+  const REAL = checks.reduce((s, c) => s + Number(c.value), 0);
+  const paint = () => {
+    let run = 0, off = 0;
+    GROUPS.forEach(([g, max]) => {
+      const v = checks.filter((c) => c.dataset.g === g && c.checked).reduce((s, c) => s + Number(c.value), 0);
+      const arc = document.querySelector('.ring .a-' + g);
+      arc?.setAttribute('stroke-dasharray', `${v} 100`);
+      arc?.setAttribute('stroke-dashoffset', String(-run));
+      const part = document.querySelector('.parts .g-' + g);
+      if (part) {
+        part.querySelector('output').textContent = `${v} / ${max}`;
+        part.querySelector('.fill').style.width = `${(v / max) * 100}%`;
+      }
+      run += v;
+    });
+    checks.forEach((c) => { c.closest('.reason').classList.toggle('off', !c.checked); if (!c.checked) off += 1; });
+    total.textContent = String(run);
+    total.removeAttribute('aria-label');
+    state.textContent = run === REAL
+      ? 'Untick a reason to see what it adds to the score.'
+      : `What-if: ${run} points without ${off === 1 ? 'that reason' : `those ${off} reasons`}. Luis's real score stays ${REAL}.`;
+    reset.hidden = run === REAL;
+  };
+  checks.forEach((c) => c.addEventListener('change', paint));
+  reset.addEventListener('click', () => { checks.forEach((c) => { c.checked = true; }); paint(); checks[0].focus({ preventScroll: true }); });
+  window.addEventListener('pageshow', () => { if (checks.some((c) => !c.checked)) paint(); });
+})();
+
+// ---------------- the Spanish message and draft, with an English reading for the reviewer ----------------
+(function english() {
+  const btn = document.getElementById('lang-toggle');
+  const msg = document.getElementById('msg-text'), label = document.getElementById('draft-label');
+  const subject = document.getElementById('draft-subject'), body = document.getElementById('draft-text');
+  if (!btn || !msg || !label || !subject || !body) return;
+  const es = { msg: msg.textContent, label: label.textContent, subject: subject.textContent, body: body.textContent };
+  const en = {
+    msg: 'I am going to transfer 3,086 RSU shares … I have already decided. How long does the transfer take?',
+    label: 'English reading · the Spanish text is what Pablo approves',
+    subject: 'An offer for you: a free cost basis report for your RSU shares',
+    body: `Dear Luis Hernandez:
+
+Thank you for letting us know that you intend to transfer your 3,086 RSU shares to another firm.
+
+On your question about timing, how long a transfer takes depends mainly on the receiving firm. Once we receive your request, we will process it promptly and keep you informed of its progress.
+
+Our offer for you: a free cost basis report for your 3,086 RSU shares
+
+Before your transfer, we would like to offer you a free cost basis report. It includes:
+- A record of the purchase price of each lot you hold
+- Complete documentation for your new firm from the start
+- A useful reference for you and your tax professional
+
+To accept this offer, reply to this email and we will send your report within two business days.
+
+If you have any questions, please contact me at (800) 555-0117.
+
+Sincerely,
+Pablo Spencer
+Relationship Manager
+
+This message is for education only and is not financial, tax or legal advice.`,
+  };
+  btn.addEventListener('click', () => {
+    const toEn = btn.getAttribute('aria-pressed') !== 'true';
+    const t = toEn ? en : es;
+    msg.textContent = t.msg; label.textContent = t.label; subject.textContent = t.subject; body.textContent = t.body;
+    [msg, subject, body].forEach((el) => { el.lang = toEn ? 'en' : 'es'; });
+    btn.setAttribute('aria-pressed', String(toEn));
+    btn.textContent = toEn ? 'Back to Spanish' : 'Read in English';
+    body.scrollTop = 0;
+  });
+})();
+
 // ---------------- staggered reveals ----------------
 (function reveals() {
   const items = [...document.querySelectorAll('.reveal')];

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=48">
+<link rel="stylesheet" href="/css/site.css?v=52">
 <script src="/js/pref.js?v=2"></script>
 <script src="/js/boot.js?v=3"></script>
 <script src="/js/intro-gate.js?v=2"></script>
@@ -38,17 +38,30 @@
   <a class="btn btn-primary btn-lock" href="/signin/">Secure sign in</a>
 </header>
 
-<div class="gate" aria-hidden="true"><div class="gate-pic"><img src="/assets/gateway.webp" alt="" width="1312" height="1199"><span class="gate-door"></span></div></div>
+<div class="bd-pic bd-signals" data-for="signals" aria-hidden="true"><img data-src="/assets/scene/offices.webp" alt="" width="1672" height="941"></div>
+<div class="bd-pic bd-meet" data-for="meet" aria-hidden="true"><img data-src="/assets/scene/sail.webp" alt="" width="1672" height="941"></div>
+<div class="bd-pic bd-guard" data-for="guardrails" aria-hidden="true"><img data-src="/assets/scene/columns.webp" alt="" width="1672" height="941"></div>
+<div class="bd-pic bd-begin" data-for="begin" data-end="page" aria-hidden="true"><img data-src="/assets/scene/sunrise.webp" alt="" width="1920" height="1080"></div>
+<div class="scn" aria-hidden="true">
+  <div class="scn-view">
+    <img class="scn-lake" src="/assets/scene/lake.webp" srcset="/assets/scene/lake.webp 1920w, /assets/scene/lake-uhd.webp 3840w" sizes="(max-width: 900px) 130vw, (min-aspect-ratio: 16/9) 100vw, 178vh" alt="" width="1920" height="1080" fetchpriority="high">
+    <div class="scn-gate"><img src="/assets/scene/gate.webp" alt="" width="2194" height="1691" fetchpriority="high"></div>
+    <img class="scn-compass" src="/assets/film/compass.webp" alt="" width="1024" height="1024">
+  </div>
+  <div class="scn-shade"></div>
+  <div class="scn-dusk"></div>
+  <div class="scn-veil"></div>
+</div>
 <div class="film" aria-hidden="true">
   <div class="film-body">
     <img class="film-still film-still-a" src="/assets/film/compass.webp" alt="" width="1024" height="1024">
-    <img class="film-still film-still-b" src="/assets/film/mark.webp" alt="" width="1024" height="1024">
+    <img class="film-still film-still-b" src="/assets/film/mark-built.webp" alt="" width="1024" height="1024">
     <div class="film-mark">
-      <img class="fm-pillar fm-left" src="/assets/film/pillar.webp" alt="" width="218" height="716">
-      <img class="fm-pillar fm-right" src="/assets/film/pillar.webp" alt="" width="218" height="716">
-      <img class="fm-needle" src="/assets/film/needle.webp" alt="" width="1024" height="1024">
+      <img class="fm-pillar fm-left" src="/assets/film/pillar-l.webp" alt="" width="222" height="742">
+      <img class="fm-pillar fm-right" src="/assets/film/pillar-r.webp" alt="" width="236" height="742">
+      <img class="fm-needle" src="/assets/film/needle-usd.webp" alt="" width="1024" height="1024">
     </div>
-    <img class="film-peek" src="/assets/film/coin-peek.webp" alt="" width="768" height="768">
+    <img class="film-peek" src="/assets/film/coin-peek-a.webp" alt="" width="768" height="768">
   </div>
 </div>
 <svg class="fx" width="0" height="0" aria-hidden="true" focusable="false">
@@ -70,19 +83,23 @@
 
 <main>
   <section class="scene hero" id="top" data-field="obsidian" aria-labelledby="h-hero">
-    <div class="hero-copy">
-      <h1 id="h-hero">$15.4 million may leave. They already told&nbsp;us.</h1>
-      <p class="lede reveal">NorthGate, a tool for Northgate Investments, shows relationship managers which 44 former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
-      <div class="actions reveal">
-        <a class="btn btn-primary" href="#see-why">Explore the demo</a>
-        <a class="btn btn-quiet" href="#signals">See how it reads the signs</a>
+    <div class="stage-pin">
+      <div class="hero-copy">
+        <p class="eyebrow reveal">Equity retention for relationship managers</p>
+        <h1 id="h-hero">$15.4 million may leave. They already told&nbsp;us.</h1>
+        <p class="lede reveal">NorthGate shows relationship managers at Northgate Investments which 44 former employees may move their RSUs, ESPP shares and SARs to another firm, why, and what to say first.</p>
+        <div class="actions reveal">
+          <a class="btn btn-primary" href="#see-why">See why Luis ranks first</a>
+          <a class="btn btn-quiet" href="#signals">How it reads the signs</a>
+        </div>
+        <p class="fine reveal">Class prototype. Northgate Investments is fictional, every client is synthetic, and nothing here is financial advice.</p>
       </div>
       <ul class="figures reveal" aria-label="NorthGate in three figures">
         <li><b data-count="25000">25,000</b><span>former employees, read every month</span></li>
         <li><b data-count="3">3</b><span>groups of evidence behind every score</span></li>
         <li><b data-count="1">1</b><span>person approves every reply</span></li>
       </ul>
-      <p class="fine reveal">Class prototype. Northgate Investments is fictional, every client is synthetic, and nothing here is financial advice.</p>
+      <p class="scroll-cue" aria-hidden="true"><span class="cue-wheel"></span>Scroll to walk through the gate</p>
     </div>
   </section>
 
@@ -154,56 +171,93 @@
       </div>
 
       <div class="pv-score">
-        <div class="pv-total"><b>73</b><span>points out of 100</span></div>
+        <div class="pv-gauge">
+          <div class="ring">
+            <svg viewBox="0 0 220 220" aria-hidden="true" focusable="false">
+              <g transform="rotate(-90 110 110)" fill="none" stroke-width="13">
+                <circle class="ring-bg" cx="110" cy="110" r="98"/>
+                <circle class="ring-arc a-intent" cx="110" cy="110" r="98" pathLength="100" stroke-dasharray="22 100" stroke-dashoffset="0"/>
+                <circle class="ring-arc a-behavior" cx="110" cy="110" r="98" pathLength="100" stroke-dasharray="34 100" stroke-dashoffset="-22"/>
+                <circle class="ring-arc a-relationship" cx="110" cy="110" r="98" pathLength="100" stroke-dasharray="17 100" stroke-dashoffset="-56"/>
+              </g>
+            </svg>
+            <div class="pv-total"><b>73</b><span>of 100 points</span></div>
+          </div>
         <ul class="parts">
           <li class="part g-intent"><span>Intent</span><span class="track"><span class="fill f-intent"></span></span><output>22 / 40</output></li>
           <li class="part g-behavior"><span>Behavior</span><span class="track"><span class="fill f-behavior"></span></span><output>34 / 40</output></li>
           <li class="part g-relationship"><span>Relationship</span><span class="track"><span class="fill f-rel"></span></span><output>17 / 20</output></li>
         </ul>
+        </div>
         <p class="pv-math">22 + 34 + 17 = 73, calculated in Python. Points, not a probability. Balance never decides who is called. It is used only to estimate an offer's value.</p>
+        <p class="whatif"><span id="whatif-state" role="status">Untick a reason to see what it adds to the score.</span><button type="button" id="whatif-reset" hidden>Back to 73</button></p>
 
         <div class="reasons">
+          <div class="reason">
+            <input type="checkbox" checked value="14" data-g="intent" aria-label="Count this reason: Says he plans to transfer, 14 points">
           <details>
-            <summary><span>Says he plans to transfer</span><em class="tag t-intent">Intent</em><b>+14</b></summary>
-            <div class="src"><q>voy a transferir 3,086 acciones de rsu … ya lo decidi.</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_planning_transfer</code></div>
-          </details>
+              <summary><span>Says he plans to transfer</span><em class="tag t-intent">Intent</em><b>+14</b></summary>
+              <div class="src"><q>voy a transferir 3,086 acciones de rsu … ya lo decidi.</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_planning_transfer</code></div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="8" data-g="intent" aria-label="Count this reason: Asked how long a transfer takes, 8 points">
           <details>
-            <summary><span>Asked how long a transfer takes</span><em class="tag t-intent">Intent</em><b>+8</b></summary>
-            <div class="src"><q>cuanto tiempo tarda la transferencia?</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_selling_or_how</code></div>
-          </details>
+              <summary><span>Asked how long a transfer takes</span><em class="tag t-intent">Intent</em><b>+8</b></summary>
+              <div class="src"><q>cuanto tiempo tarda la transferencia?</q>Chat, Oct 23 · message <code>M00013648</code> · field <code>A_selling_or_how</code></div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="12" data-g="behavior" aria-label="Count this reason: Viewed transfer pages, 12 points">
           <details>
-            <summary><span>Viewed transfer pages</span><em class="tag t-behavior">Behavior</em><b>+12</b></summary>
-            <div class="src">Field <code>B_transfer_page</code> from activity events.</div>
-          </details>
+              <summary><span>Viewed transfer pages</span><em class="tag t-behavior">Behavior</em><b>+12</b></summary>
+              <div class="src">Field <code>B_transfer_page</code> from activity events.</div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="8" data-g="behavior" aria-label="Count this reason: Opened a transfer service case, 8 points">
           <details>
-            <summary><span>Opened a transfer service case</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
-            <div class="src">Field <code>B_transfer_case</code> from service cases.</div>
-          </details>
+              <summary><span>Opened a transfer service case</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
+              <div class="src">Field <code>B_transfer_case</code> from service cases.</div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="8" data-g="behavior" aria-label="Count this reason: Linked an outside brokerage, 8 points">
           <details>
-            <summary><span>Linked an outside brokerage</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
-            <div class="src">Field <code>B_competitor_linked</code> from activity events.</div>
-          </details>
+              <summary><span>Linked an outside brokerage</span><em class="tag t-behavior">Behavior</em><b>+8</b></summary>
+              <div class="src">Field <code>B_competitor_linked</code> from activity events.</div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="6" data-g="behavior" aria-label="Count this reason: Activity rising, 6 points">
           <details>
-            <summary><span>Activity rising</span><em class="tag t-behavior">Behavior</em><b>+6</b></summary>
-            <div class="src">Field <code>B_momentum</code> from activity events.</div>
-          </details>
+              <summary><span>Activity rising</span><em class="tag t-behavior">Behavior</em><b>+6</b></summary>
+              <div class="src">Field <code>B_momentum</code> from activity events.</div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="10" data-g="relationship" aria-label="Count this reason: No other products with us, 10 points">
           <details>
-            <summary><span>No other products with us</span><em class="tag t-relationship">Relationship</em><b>+10</b></summary>
-            <div class="src">Field <code>C_no_other_products</code> from client records.</div>
-          </details>
+              <summary><span>No other products with us</span><em class="tag t-relationship">Relationship</em><b>+10</b></summary>
+              <div class="src">Field <code>C_no_other_products</code> from client records.</div>
+            </details>
+          </div>
+          <div class="reason">
+            <input type="checkbox" checked value="7" data-g="relationship" aria-label="Count this reason: New employer plan elsewhere, 7 points">
           <details>
-            <summary><span>New employer plan elsewhere</span><em class="tag t-relationship">Relationship</em><b>+7</b></summary>
-            <div class="src">Field <code>C_new_plan_elsewhere</code> from client records.</div>
-          </details>
+              <summary><span>New employer plan elsewhere</span><em class="tag t-relationship">Relationship</em><b>+7</b></summary>
+              <div class="src">Field <code>C_new_plan_elsewhere</code> from client records.</div>
+            </details>
+          </div>
         </div>
       </div>
 
       <div class="pv-reply">
-        <div class="msg"><small>Luis Hernandez · chat · Oct 23, 2:30 PM</small>voy a transferir 3,086 acciones de rsu … ya lo decidi. cuanto tiempo tarda la transferencia?</div>
+        <div class="msg"><small>Luis Hernandez · chat · Oct 23, 2:30 PM</small><span id="msg-text" lang="es">voy a transferir 3,086 acciones de rsu … ya lo decidi. cuanto tiempo tarda la transferencia?</span></div>
         <div class="draft">
-          <small>Draft reply · email · Spanish</small>
-          <h3>Una oferta para usted: informe gratuito del costo base de sus acciones RSU</h3>
-          <div class="draft-body" tabindex="0" aria-label="Draft reply text">Estimado(a) Luis Hernandez:
+          <div class="draft-top"><small id="draft-label">Draft reply · email · Spanish</small><button type="button" class="b-lang" id="lang-toggle" aria-pressed="false">Read in English</button></div>
+          <h3 id="draft-subject" lang="es">Una oferta para usted: informe gratuito del costo base de sus acciones RSU</h3>
+          <div class="draft-body" id="draft-text" lang="es" tabindex="0" aria-label="Draft reply text">Estimado(a) Luis Hernandez:
 
 Gracias por informarnos de su intencion de transferir sus 3,086 acciones RSU a otra firma.
 
@@ -280,9 +334,9 @@ This message is for education only and is not financial, tax or legal advice.</d
   </div>
 </footer>
 
-<script type="module" src="/js/intro.js?v=6"></script>
-<script type="module" src="/js/home.js?v=14"></script>
-<script type="module" src="/js/chapters.js?v=10"></script>
-<script type="module" src="/js/film.js?v=7"></script>
+<script type="module" src="/js/intro.js?v=7"></script>
+<script type="module" src="/js/home.js?v=15"></script>
+<script type="module" src="/js/chapters.js?v=14"></script>
+<script type="module" src="/js/film.js?v=10"></script>
 </body>
 </html>

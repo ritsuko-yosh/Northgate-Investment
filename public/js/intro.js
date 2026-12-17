@@ -43,7 +43,10 @@ function run() {
     brand.style.transform = 'none';
     from = brand.getBoundingClientRect();
     to = target.getBoundingClientRect();
-    const f = film.getBoundingClientRect();
+    // The compass lands where it stands on arrival: the film in the gate's doorway on the lake stage,
+    // or the compass in the lake picture on a phone (same square frame, so the two match).
+    const inPic = document.querySelector('.scn-compass');
+    const f = (inPic && inPic.offsetWidth ? inPic : film).getBoundingClientRect();
     home = { x: f.left + f.width / 2, y: f.top + f.height / 2, s: f.width };
   };
 
@@ -100,6 +103,6 @@ function run() {
   const imgs = [mark, compass];
   const ready = Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
   const fonts = document.fonts?.ready || Promise.resolve();
-  Promise.race([Promise.all([ready, fonts]), new Promise((r) => setTimeout(r, 1500))]).then(() => { measure(); requestAnimationFrame(frame); });
+  Promise.race([Promise.all([ready, fonts]), new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => { measure(); requestAnimationFrame(frame); })));   // two frames, so chapters.js has placed the compass
   if (FREEZE < 0) setTimeout(finish, 9000); // never trap the page behind the entrance
 }
