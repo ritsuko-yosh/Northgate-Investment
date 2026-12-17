@@ -1,6 +1,7 @@
 // The home page as six chapters: the page colour follows the story (obsidian, deep emerald, ivory paper,
-// obsidian), a rail on the left names where you are, the hero figures count up once, Luis's score adds up
-// beside his signals, and the five steps of the monthly run fill a gold track.
+// obsidian), a rail on the left names where you are, the page opens on the lake stage (a camera move
+// through the gate to the compass), Luis's score adds up beside his signals, and the five steps of the
+// monthly run fill a gold track.
 const root = document.documentElement;
 const REDUCE = root.dataset.motion === 'off';
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -104,42 +105,86 @@ function trackFrame() {
   steps.forEach((li, i) => li.classList.toggle('on', p >= i / steps.length + 0.02 || p > 0.995));
 }
 
-// ---- the hero figures count up once, after the entrance
+// ---- the hero figures count up once: after the entrance where they sit under the words, or one at a
+// time as each appears beside the compass on the lake stage
+const countEls = [...document.querySelectorAll('.figures b[data-count]')];
+function countUp(els, dur = 1400) {
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = ease(clamp((t - t0) / dur));
+    els.forEach((el) => { el.textContent = Math.round(Number(el.dataset.count) * k).toLocaleString('en-US'); });
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function figures() {
-  const els = [...document.querySelectorAll('.figures b[data-count]')];
-  if (REDUCE || !els.length) return;
-  introDone.then(() => setTimeout(() => {
-    const t0 = performance.now(), dur = 1400;
-    const step = (t) => {
-      const k = ease(clamp((t - t0) / dur));
-      els.forEach((el) => { el.textContent = Math.round(Number(el.dataset.count) * k).toLocaleString('en-US'); });
-      if (k < 1) requestAnimationFrame(step);
-    };
-    els.forEach((el) => { el.setAttribute('aria-label', Number(el.dataset.count).toLocaleString('en-US')); el.textContent = '0'; });
-    requestAnimationFrame(step);
-  }, 500));
+  if (REDUCE || !countEls.length) return;
+  countEls.forEach((el) => { el.setAttribute('aria-label', Number(el.dataset.count).toLocaleString('en-US')); el.textContent = '0'; });
+  if (!live) introDone.then(() => setTimeout(() => countUp(countEls), 500));
 }
 
-if (!REDUCE) {
-  root.classList.add('ch-live');
-  if (tally) { shown = 0; setLit(0); totalEl.textContent = '0'; }
-}
-measure();
-figures();
-// The gate: on arrival the compass stands in the doorway of the gate picture. As the page
-// scrolls it grows back to its own place while it melts (Motion off: it stays in the doorway
-// and scrolls away with the gate). Phones have no gate; the compass keeps its corner there.
-const gate = document.querySelector('.gate');
-const door = gate?.querySelector('.gate-door');
+// ---- the lake stage ---------------------------------------------------------------------------
+// The page opens on a lake: a travertine gate on the shore, the gold compass in its doorway. On a
+// desktop with motion on, the first screens of scrolling are one camera move. The view pushes in on
+// the doorway and the gate passes around the camera. Then it keeps going: a film that starts on the
+// very same view flies across the lake, over the ridge and down into the city, to the lit offices
+// that stay as the picture behind the signals. Once through the gate the compass moves to the right
+// and melts to its coin as the flight goes on (film.js), while three figures appear on the left.
+// At the landing the coin, small, takes its place at the left of the signals. The pointer gives the
+// picture a little depth.
+// Phones, short windows and Motion off get the same picture as a still at the top of the page.
+const scn = document.querySelector('.scn');
+const view = scn?.querySelector('.scn-view');
+const lakeL = scn?.querySelector('.scn-lake'), gateL = scn?.querySelector('.scn-gate');
+const shade = scn?.querySelector('.scn-shade'), pic = scn?.querySelector('.scn-compass');
+const dusk = scn?.querySelector('.scn-dusk'), veil = scn?.querySelector('.scn-veil');
 const film = document.querySelector('.film');
-const gatePic = gate?.querySelector('.gate-pic');
-const DOOR_FILL = 1.32;
-// The dollar coin is the quiet middle of the story: the compass grows out of the doorway only to
-// COIN of its full size, melts into a small coin beside the signals, and reaches full size again only
-// as the coin closes into the N for Meet NorthGate.
-const COIN = 0.42;   // keep in step with the signals column in site.css (.42 of the film's width)
-const sigEl = document.getElementById('signals'), meetEl = document.getElementById('meet');   // the compass is a little wider than the doorway, so its rim rests on the jambs
-// The pointer moves the gate a little, like a scene with depth; the compass rides in its doorway.
+const stage = document.getElementById('top');
+const copy = stage?.querySelector('.hero-copy'), cue = stage?.querySelector('.scroll-cue');
+const beats = stage ? [...stage.querySelectorAll('.figures li')] : [];
+const sigEl = document.getElementById('signals'), meetEl = document.getElementById('meet');
+// The compass inside the lake picture (centre and width, as parts of the picture) and inside the
+// film's square frame (width and centre). Keep in step with .scn-compass in site.css.
+const AX = 0.3138, AY = 0.5456, CW = 0.08333, CF = 0.6445, FX = 0.4863, FY = 0.4771;
+// Beside the signals the coin is small: .3 of the film (the signals column in site.css).
+const COIN = 0.3;
+// The camera move, as parts of the pinned scroll: at the gate, handing over to the flight, landing.
+// SIDE0 to SIDE1 the compass moves over to the right. The melt (M0 to M1) is film.js's.
+const GATE = 0.20, HAND = 0.25, LAND = 0.90, SIDE0 = 0.21, SIDE1 = 0.33;
+const BEATS = [[0.33, 0.38, 0.47, 0.51], [0.51, 0.56, 0.66, 0.70], [0.70, 0.75, 0.86, 0.90]];
+// Where the lake picture stands when the flight takes over: the flight's first frame is this exact crop.
+const ZL = 1.18, LTX = 0.05, LTY = 0;
+const smooth = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const px = (v) => `${v.toFixed(1)}px`;
+let live = false;
+function mode() {
+  const was = live;
+  live = !REDUCE && !!scn && !!film && matchMedia('(min-width: 901px) and (min-height: 560px)').matches;
+  root.classList.toggle('stage-live', live);
+  if (was && !live) [scn, lakeL, gateL, shade, dusk, veil, fly.v, copy, cue, ...beats].forEach((el) => el?.removeAttribute('style'));   // back to the still picture
+  if (live) setTimeout(loadFly, 400);
+}
+// The flight: fetched as a blob so every frame can be reached, and only where the stage runs.
+const fly = { v: null, ready: false, cur: 0 };
+function loadFly() {
+  if (fly.v || !live || !view || navigator.connection?.saveData) return;
+  const v = document.createElement('video');
+  v.className = 'scn-fly';
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+  view.insertBefore(v, gateL);
+  fly.v = v;
+  fetch('/assets/scene/fly.mp4').then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))))
+    .then((b) => {
+      v.src = URL.createObjectURL(b);
+      v.addEventListener('loadeddata', () => { fly.ready = true; }, { once: true });
+    })
+    .catch(() => { /* the lake picture carries the stage on its own */ });
+  // A tablet paints a muted film only after it has played once.
+  window.addEventListener('pointerdown', () => { const p = v.play(); if (p && p.then) p.then(() => v.pause()).catch(() => {}); }, { once: true, passive: true });
+}
+mode();
+const beatLit = beats.map(() => false);
 const P = { x: 0, y: 0, tx: 0, ty: 0 };
 if (!REDUCE) {
   addEventListener('pointermove', (ev) => {
@@ -148,43 +193,160 @@ if (!REDUCE) {
   }, { passive: true });
   document.addEventListener('mouseleave', () => { P.tx = P.ty = 0; });
 }
-function gateFrame(dt) {
-  if (!gate || !door || !film) return;
-  const on = getComputedStyle(gate).display !== 'none';
-  root.classList.toggle('gate-on', on);
-  if (!on) { if (film.style.scale) { film.style.scale = ''; film.style.translate = ''; } return; }
-  const y = scrollY;
-  let e;
-  if (REDUCE) e = y > vh * 0.8 ? 1 : 0;      // Motion off: no travel; it stands in the doorway, then in its own place
-  else { const k = Math.min(1, Math.max(0, y / (vh * 0.5))); e = k * k * (3 - 2 * k); }
-  if (!REDUCE && gatePic) {
-    const still = root.classList.contains('intro-play');   // hold still while the entrance lands the compass
-    const f = 1 - Math.exp(-dt * 4);
-    P.x += ((still ? 0 : P.tx) - P.x) * f; P.y += ((still ? 0 : P.ty) - P.y) * f;
-    gatePic.style.translate = `${(-P.x * 18).toFixed(1)}px ${(y * 0.22 - P.y * 10).toFixed(1)}px`;
-    const g = Math.min(1, y / (vh * 0.75)), o = 1 - g * g * (3 - 2 * g);
-    gate.style.opacity = o.toFixed(3);
-    gate.style.visibility = o < 0.002 ? 'hidden' : 'visible';
-  }
-  const d = door.getBoundingClientRect();
-  const W = film.offsetWidth;
-  const nx0 = film.offsetLeft + W / 2;         // layout centre: ignores the translate and scale set here
-  const ny = vh / 2;
-  const s0 = Math.min(d.width * DOOR_FILL, d.height * 0.96) / W;
+let seenPhoto = null;
+function setPhoto(on) { if (on !== seenPhoto) { seenPhoto = on; root.classList.toggle('on-photo', on); } }
+function stageFrame(dt) {
+  if (!scn || !film || !stage) return;
+  const y = scrollY, W = film.offsetWidth;
+  const hx = film.offsetLeft + W / 2, hy = film.offsetTop + W / 2;   // the film's own box, before any move
   // Growth into the N, over the first part of the same range film.js uses to assemble it.
-  const fFrom = sigEl.getBoundingClientRect().top + y + vh * 0.2;
+  // On a desktop the coin stays small for the whole of the signals and grows as Meet NorthGate comes up.
+  const fFrom = phone() ? sigEl.getBoundingClientRect().top + y + vh * 0.2 : meetEl.getBoundingClientRect().top + y - vh * 0.85;
   const fTo = meetEl.getBoundingClientRect().top + y + vh * 0.1;
-  let f = Math.min(1, Math.max(0, (y - fFrom) / ((fTo - fFrom) * 0.6)));
+  let f = clamp((y - fFrom) / ((fTo - fFrom) * 0.6));
   f = REDUCE ? (y > (fFrom + fTo) / 2 ? 1 : 0) : f * f * (3 - 2 * f);
   const full = COIN + (1 - COIN) * f;
-  const s = s0 + (full - s0) * e;
-  const nx = film.offsetLeft + full * W / 2;   // the small coin keeps the film's left edge, leaving room for words
-  const dx = d.left + d.width / 2, dy = d.top + d.height * 0.5;
-  const cx = dx + (nx - dx) * e, cy = dy + (ny - dy) * e;
+  const homeX = film.offsetLeft + full * W / 2;   // small, it keeps the film's left edge, leaving room for words
+
+  if (!live) {
+    setPhoto(false);
+    if (phone()) {                                 // the compass keeps its corner; the one in the picture hands over to it
+      if (film.style.scale) { film.style.scale = ''; film.style.translate = ''; }
+      const k = REDUCE ? 0 : smooth((y - vh * 0.05) / (vh * 0.25));
+      if (pic) pic.style.opacity = (1 - k).toFixed(3);
+      return;
+    }
+    if (pic) pic.style.opacity = '';
+    film.style.scale = full.toFixed(4);            // desktop, Motion off: the compass waits in its own place
+    film.style.translate = `${px(homeX - hx)} ${px(vh / 2 - hy)}`;
+    return;
+  }
+
+  const vw = root.clientWidth;
+  const r = view.getBoundingClientRect();          // the picture's box, before the camera moves
+  const pin = Math.max(1, stage.offsetHeight - vh);
+  const p = y / pin;
+  const a = smooth(p / GATE);
+  const base = CW * r.width / (CF * W);            // film scale at which its compass is the one in the picture
+  const mid = Math.min(vh * 0.21, vw * 0.14) / (CF * W);   // the compass once it is through: small, a guide
+  const zf = Math.exp(Math.log(mid / base) * a);
+  const x2 = clamp((p - GATE * 0.5) / (HAND - GATE * 0.5));
+  const z = zf * Math.exp(Math.log(14 / Math.max(1, mid / base)) * x2 * x2);   // the gate keeps coming and passes the camera
+
+  // The pointer shifts the layers by different amounts, nearest most. It settles as the camera moves in.
+  const still = root.classList.contains('intro-play');
+  const g = 1 - Math.exp(-dt * 4);
+  P.x += ((still ? 0 : P.tx) - P.x) * g; P.y += ((still ? 0 : P.ty) - P.y) * g;
+  const calm = 1 - a;
+  const mx = -P.x * 18 * calm, my = -P.y * 11 * calm;
+
+  const ax = r.left + r.width * AX, ay = r.top + r.height * AY;   // the compass in the picture, at rest
+  const dx = (vw / 2 - ax) * a, dy = (vh / 2 - ay) * a;           // how far the camera has carried it
+  const gone = smooth((x2 - 0.78) / 0.22);
+  gateL.style.transform = `translate3d(${px(dx + mx)}, ${px(dy + my)}, 0) scale(${z.toFixed(4)})`;
+  gateL.style.opacity = (1 - gone).toFixed(3);
+  gateL.style.visibility = gone > 0.998 ? 'hidden' : 'visible';
+
+  // The flight, 0 to 1. The lake is far away, so until then it only settles into the flight's first frame.
+  const fl = clamp((p - HAND) / (LAND - HAND));
+  const a2 = smooth(p / (HAND - 0.03));   // in place before the film fades in over it
+  const has = fly.ready;
+  const zl = (1.04 + (ZL - 1.04) * a2) * (has ? 1 : 1 + 0.4 * fl);   // without the film, the lake itself drifts on
+  lakeL.style.transform = `translate3d(${px(r.width * LTX * a2 + mx * 0.4)}, ${px(r.height * LTY * a2 + my * 0.4)}, 0) scale(${zl.toFixed(4)})`;
+  if (fly.v) {
+    const on = has ? smooth((p - (HAND - 0.025)) / 0.02) : 0;
+    fly.v.style.opacity = on.toFixed(3);
+    lakeL.style.visibility = on > 0.999 ? 'hidden' : 'visible';
+    if (has && !fly.v.seeking) {
+      fly.cur += (fl - fly.cur) * (1 - Math.exp(-dt * 12));
+      if (Math.abs(fl - fly.cur) < 0.0004) fly.cur = fl;
+      const t = clamp(fly.cur, 0, 0.999) * (fly.v.duration || 1);
+      if (Math.abs(fly.v.currentTime - t) > 0.012) { try { fly.v.currentTime = t; } catch (e) { /* not seekable yet */ } }
+    }
+    // Once it is flying the film has a little room to move: the pointer leans it, and it drifts on behind the signals.
+    const room = smooth((p - HAND) / 0.08);
+    const sr = sigEl.getBoundingClientRect();
+    const after = clamp((vh - sr.top) / (vh + sr.height));
+    fly.v.style.transform = `translate3d(${px(-P.x * 10 * room)}, ${px(-P.y * 6 * room)}, 0) scale(${(1 + 0.035 * room + 0.05 * after).toFixed(4)})`;
+  }
+
+  // Landing: the last frame dims to the picture behind the signals (or, with no film, the lake leaves).
+  const d = smooth((y - pin * LAND) / (pin * (1 - LAND) + vh * 0.3));
+  const kOut = smooth((sigEl.getBoundingClientRect().bottom - vh * 0.72) / (vh * 0.28));
+  const o = has ? (1 - 0.6 * d) * kOut : 1 - d;
+  scn.style.opacity = o.toFixed(3);
+  scn.style.visibility = o < 0.002 ? 'hidden' : 'visible';
+  if (shade) shade.style.opacity = (1 - smooth(p / 0.1)).toFixed(3);
+  if (dusk) dusk.style.opacity = (smooth((p - 0.16) / 0.1) * (1 - d)).toFixed(3);
+  if (veil) veil.style.opacity = (has ? d : 0).toFixed(3);
+  setPhoto(d < 0.5);
+
+  // The compass in the doorway, then on the right, still small, where it melts as the flight goes
+  // on; at the landing the coin goes small to its place at the left of the signals.
+  const side = Math.min(vh * 0.27, vw * 0.17) / (CF * W);
+  const k = smooth((p - SIDE0) / (SIDE1 - SIDE0));
+  const e = smooth((y - pin * LAND) / (pin * (1 - LAND) + vh * 0.45));
+  const s0 = base * zf;
+  const s1 = s0 + (side - s0) * k;
+  const s = s1 + (full - s1) * e;
+  const px0 = ax + dx + mx * 1.3, py0 = ay + dy + my * 1.3;        // the compass itself, as the camera has carried it
+  const pxc = px0 + (vw * 0.735 - px0) * k, pyc = py0 + (vh * 0.5 - py0) * k;
+  let cx = pxc + (0.5 - FX) * s1 * W, cy = pyc + (0.5 - FY) * s1 * W;   // the film's centre that puts the compass there
+  cx += (homeX - cx) * e; cy += (vh / 2 - cy) * e;
   film.style.scale = s.toFixed(4);
-  // .film is placed with top:50% and translateY(-50%), which the scale shrinks too; undo that here.
-  film.style.translate = `${(cx - nx0).toFixed(1)}px ${(cy - (vh / 2 + W / 2 - s * W / 2)).toFixed(1)}px`;
+  film.style.translate = `${px(cx - hx)} ${px(cy - hy)}`;
+
+  // The words leave as the camera starts; the three figures arrive on the left one at a time.
+  if (copy) {
+    const co = 1 - smooth((p - 0.01) / 0.07);
+    copy.style.opacity = co.toFixed(3);
+    copy.style.transform = `translate3d(0, ${px(-Math.min(p, 0.14) * vh)}, 0)`;
+    copy.style.visibility = co < 0.002 ? 'hidden' : 'visible';
+  }
+  if (cue) cue.style.opacity = (1 - smooth(p / 0.025)).toFixed(3);
+  beats.forEach((li, i) => {
+    const [i0, i1, o0, o1] = BEATS[i] || BEATS[BEATS.length - 1];
+    const kin = smooth((p - i0) / (i1 - i0)), kout = smooth((p - o0) / (o1 - o0));
+    li.style.opacity = (kin * (1 - kout)).toFixed(3);
+    li.style.transform = `translate3d(0, calc(-50% + ${px((1 - kin) * 36 - kout * 36)}), 0)`;
+    if (kin > 0.1 && !beatLit[i]) { beatLit[i] = true; const b = li.querySelector('b[data-count]'); if (b) countUp([b], 1100); }
+  });
 }
+// ---- the pictures behind the later chapters ---------------------------------------------------
+// One photograph per chapter, fixed behind the words. Each fades in as its chapter arrives and out
+// as it leaves, so neighbours dissolve into each other while the page colour changes, and it drifts
+// and settles slowly while the chapter scrolls by. Motion off: no drift, a plain fade.
+const pics = [...document.querySelectorAll('.bd-pic')].map((el) => (
+  { el, img: el.querySelector('img'), sec: document.getElementById(el.dataset.for), toEnd: !!el.dataset.end, o: -1 }
+)).filter((b) => b.sec && b.img);
+function picsFrame() {
+  for (const b of pics) {
+    const r = b.sec.getBoundingClientRect();
+    const bottom = b.toEnd ? vh * 9 : r.bottom;
+    if (b.img.dataset.src && r.top < vh * 2.5 && bottom > -vh * 1.5) { b.img.src = b.img.dataset.src; delete b.img.dataset.src; }
+    // In once the page colour has turned for this chapter; out before it turns for the next one.
+    let k = smooth((vh * 0.74 - r.top) / (vh * 0.5)) * smooth((bottom - vh * 0.72) / (vh * 0.28));
+    if (b.sec === sigEl && live && fly.ready) k = 0;   // on the stage the flight's last frame is this picture
+    if (REDUCE) k = k > 0.5 ? 1 : 0;
+    if (Math.abs(k - b.o) > 0.0015 || (k === 0) !== (b.o === 0)) {
+      b.o = k;
+      b.el.style.opacity = k.toFixed(3);
+      if (REDUCE) b.el.classList.toggle('on', k > 0);
+      b.el.style.visibility = k > 0 ? 'visible' : '';
+    }
+    if (k > 0 && !REDUCE) {
+      const q = clamp((vh - r.top) / (vh + r.height));   // 0 as the chapter arrives, 1 as it has gone
+      const w = b.el.offsetWidth, h = b.el.offsetHeight;
+      b.img.style.transform = `translate3d(${px(-P.x * 12 + (q - 0.5) * w * 0.05)}, ${px(-P.y * 8 + (0.5 - q) * h * 0.09)}, 0) scale(${(1.1 - q * 0.08).toFixed(4)})`;
+    }
+  }
+}
+if (!REDUCE) {
+  root.classList.add('ch-live');
+  if (tally) { shown = 0; setLit(0); totalEl.textContent = '0'; }
+}
+measure();
+figures();
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -192,11 +354,12 @@ function frame(now) {
   spy();
   tallyFrame(dt);
   trackFrame();
-  gateFrame(dt);
+  stageFrame(dt);
+  picsFrame();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 let lastW = innerWidth;
-window.addEventListener('resize', () => { if (innerWidth !== lastW || !matchMedia('(hover: none)').matches) { lastW = innerWidth; measure(); } });
+window.addEventListener('resize', () => { mode(); if (innerWidth !== lastW || !matchMedia('(hover: none)').matches) { lastW = innerWidth; measure(); } });
 window.addEventListener('load', measure);
 document.fonts?.ready.then(measure);

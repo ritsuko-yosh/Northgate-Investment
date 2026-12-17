@@ -372,10 +372,14 @@ h1, h2, .brand span { color: var(--ivory); }
 .film-mark { pointer-events: none; z-index: 2; visibility: hidden; }
 .film-mark img { position: absolute; display: block; will-change: transform, opacity; }
 /* Piece positions measured on the 1024px render of the mark. */
-.fm-pillar { top: 14.65%; width: 21.29%; height: 69.92%; transform-origin: 50% 100%; }
-.fm-left { left: 14.26%; }
-.fm-right { left: 64.06%; }
-.fm-needle { inset: 0; width: 100%; height: 100%; transform-origin: 49.9% 47.95%; }
+.fm-pillar { top: 13.85%; height: 72.45%; transform-origin: 50% 100%; }
+.fm-left { left: 14.34%; width: 21.72%; }
+.fm-right { left: 62.05%; width: 23.1%; }
+/* The needle carries the dollar coin at its pivot. It opens out from the coin: --nr is how far the blades have grown. */
+.fm-needle { inset: 0; width: 100%; height: 100%; transform-origin: 49.85% 48.12%; -webkit-mask-image: radial-gradient(circle at 49.85% 48.12%, #000 var(--nr, 100%), transparent calc(var(--nr, 100%) + 7%)); mask-image: radial-gradient(circle at 49.85% 48.12%, #000 var(--nr, 100%), transparent calc(var(--nr, 100%) + 7%)); }
+/* The stream of gold runs off the bottom of its frame: fade it out there instead of ending on a flat edge. */
+.film-body > .film-seq { opacity: 0; transform-origin: 48.9% 47.5%; -webkit-mask-image: linear-gradient(#000 86%, transparent 99%); mask-image: linear-gradient(#000 86%, transparent 99%); }
+.film-body > .film-still-b { z-index: 3; }
 .fx { position: absolute; width: 0; height: 0; overflow: hidden; }
 .rm .film-mark { display: none; }
 
@@ -724,9 +728,165 @@ a, button, summary, label { -webkit-tap-highlight-color: transparent; }
   .hero .figures span { max-width: 12em; }
 }
 
-/* Beside the signals the compass is only a small coin at the left edge (.42 of the film, set in
+/* Beside the signals the compass is only a small coin at the left edge (.3 of the film, set in
    chapters.js), so the words take the rest of the width. */
 @media (min-width: 901px) {
-  .signals-scene { grid-template-columns: calc(min(40vw, 74vh) * .42 - 16px) minmax(0, 1fr); }
+  .signals-scene { grid-template-columns: calc(min(40vw, 74vh) * .3 - 12px) minmax(0, 1fr); }
   .signals-body { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 64px; }
+}
+
+/* =====================================================================
+   The lake stage (chapters.js). The page opens on a lake photograph: a travertine gate on the shore
+   with the gold compass in its doorway, the words in the dark forest on the right. Three layers share
+   one 16:9 canvas so they line up exactly: the lake, the gate, the compass.
+   .scn       the window the picture is seen through (the whole screen, or a banner on phones)
+   .scn-view  the 16:9 picture, sized to cover that window and placed so the gate stays in view
+   On a desktop with motion on (.stage-live) the first screen is pinned while the camera moves through
+   the gate: chapters.js moves the lake and the gate, and the compass film stands in for .scn-compass.
+   ===================================================================== */
+.scn { position: absolute; z-index: 0; left: 0; top: 0; width: 100%; height: var(--bh); overflow: hidden; pointer-events: none; --bw: 100vw; --bh: 100vh; --fx: .31; --fy: .54; --zoom: 1; }
+.scn-view { position: absolute; --sw: calc(max(var(--bw), var(--bh) * 1.7778) * var(--zoom)); width: var(--sw); height: calc(var(--sw) * .5625); left: calc((var(--bw) - var(--sw)) * var(--fx)); top: calc((var(--bh) - var(--sw) * .5625) * var(--fy)); }
+.scn-lake, .scn-gate { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 31.38% 54.56%; }
+.scn-lake { display: block; object-fit: cover; }
+.scn-gate img { position: absolute; display: block; left: 2.1875%; top: 15.046%; width: 57.135%; height: 78.287%; }
+/* The compass in the doorway: the film's own still, placed so its compass is the one in the picture. */
+.scn-compass { position: absolute; left: 25.09%; top: 43.59%; width: 12.93%; height: auto; }
+/* Shade for the words: the forest on the right, the foot of the picture, and the header. */
+.scn-shade { position: absolute; inset: 0; background:
+  linear-gradient(90deg, rgba(4, 26, 19, 0) 34%, rgba(4, 26, 19, .16) 46%, rgba(4, 28, 20, .66) 60%, rgba(4, 26, 19, .78)),
+  linear-gradient(0deg, rgba(3, 24, 18, .8), rgba(3, 24, 18, 0) 24%),
+  linear-gradient(180deg, rgba(3, 22, 16, .62), rgba(3, 22, 16, 0) 17%); }
+
+.hero { display: block; min-height: 0; padding-top: 0; padding-bottom: 0; }
+.stage-pin { position: relative; min-height: 100svh; display: grid; grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); align-content: center; row-gap: 40px; padding: 120px 0 72px; }
+.stage-pin > .hero-copy, .stage-pin > .figures { grid-column: 2; }
+.hero .hero-copy { max-width: 640px; }
+.hero .figures { margin-top: 0; }
+.eyebrow { margin: 0 0 22px; font: 700 13px/1.3 var(--ui); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-soft); }
+.hero .lede { margin-top: 30px; color: var(--ivory); }
+.hero .actions { margin-top: 32px; }
+.hero h1, .hero .lede, .hero .fine { text-shadow: 0 1px 18px rgba(3, 20, 15, .55); }
+.hero .fine { color: #CFC8B4; }
+.scroll-cue { display: none; }
+.cue-wheel { width: 18px; height: 27px; border-radius: 10px; border: 2px solid currentColor; display: inline-flex; justify-content: center; }
+.cue-wheel::before { content: ""; width: 3px; height: 7px; margin-top: 5px; border-radius: 2px; background: currentColor; }
+html:not(.rm) .cue-wheel::before { animation: cue 1.8s var(--ease-out) infinite; }
+@keyframes cue { 0% { transform: translateY(0); opacity: 1; } 70%, 100% { transform: translateY(8px); opacity: 0; } }
+
+@media (min-width: 901px) {
+  /* The film sits by its top edge (no translateY), so chapters.js can scale it about its own centre. */
+  .film { top: calc(50% - min(20vw, 37vh)); transform: translate3d(0, var(--drift, 0px), 0); }
+  .film-hint { top: calc(50% + min(20vw, 37vh)); }
+}
+
+/* ---- desktop, motion on: the pinned camera move ---- */
+.stage-live .scn { position: fixed; }
+.stage-live .scn-lake, .stage-live .scn-gate { will-change: transform; }
+.stage-live .scn-compass { display: none; }
+.stage-live .hero { height: 540vh; }
+.stage-live .stage-pin { position: sticky; top: 0; height: 100vh; min-height: 0; padding: 96px 0 64px; overflow-x: clip; }
+.stage-live .hero-copy { will-change: opacity, transform; }
+.stage-live .scroll-cue { display: flex; align-items: center; gap: 12px; position: absolute; left: 0; bottom: 30px; margin: 0; font: 600 14px/1 var(--ui); color: var(--ivory); text-shadow: 0 1px 8px rgba(0, 0, 0, .7); }
+/* The three figures leave the first screen and arrive on the left, one at a time, while the compass
+   melts on the right and the flight goes on behind them. */
+.stage-live .hero .figures { grid-column: auto; display: block; position: absolute; inset: 0; margin: 0; pointer-events: none; opacity: 1; transform: none; }
+.stage-live .hero .figures li { position: absolute; top: 50%; left: 0; width: min(52%, 600px); opacity: 0; will-change: opacity, transform; text-shadow: 0 2px 26px rgba(3, 20, 15, .8), 0 0 3px rgba(3, 20, 15, .5); }
+.stage-live .hero .figures b { font-size: clamp(84px, 10vw, 184px); line-height: .82; }
+.stage-live .hero .figures span { margin-top: 18px; max-width: 11em; font: 400 clamp(24px, 2.3vw, 38px)/1.12 var(--serif); letter-spacing: -0.01em; color: var(--ivory); }
+/* The hint follows the compass (film.js places it). Over the photograph it needs its own dark plate. */
+.stage-live .film-hint { left: 0; top: 0; right: auto; width: 280px; margin: 0; display: block; will-change: transform; }
+.stage-live .film-hint span { padding: 8px 14px; border-radius: 99px; background: rgba(4, 26, 19, .74); color: var(--ivory); }
+/* The flight: once the camera is through the gate the lake picture hands over to a film of the same view,
+   and scrolling flies it across the lake, over the ridge and into the city, where its last frame stays
+   as the picture behind the signals. chapters.js adds the film and drives all three layers. */
+.scn-fly { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
+.scn-dusk, .scn-veil { position: absolute; inset: 0; opacity: 0; }
+/* Darker on the left, where the words are; the right stays clear for the compass and the view. */
+.scn-dusk { background:
+  linear-gradient(90deg, rgba(3, 22, 16, .74), rgba(3, 22, 16, .46) 36%, rgba(3, 22, 16, .1) 62%, rgba(3, 22, 16, 0) 78%),
+  linear-gradient(180deg, rgba(3, 22, 16, .62), rgba(3, 22, 16, 0) 19%),
+  linear-gradient(0deg, rgba(3, 22, 16, .42), rgba(3, 22, 16, 0) 20%); }
+.scn-veil { background: linear-gradient(90deg, var(--field) 26%, rgba(7, 27, 22, 0) 78%); }
+/* Over the photograph the header stays clear; the picture has its own shade behind it. */
+.on-photo .bar.scrolled { background: transparent; }
+
+/* ---- phones and tablets: the picture is a banner, the words follow below ---- */
+@media (max-width: 900px) {
+  :root { --banner: clamp(250px, 76vw, 460px); }
+  .scn { --bh: var(--banner); --fx: .2; }
+  .scn-shade { background: linear-gradient(0deg, var(--obsidian), rgba(7, 27, 22, 0) 32%), linear-gradient(180deg, rgba(3, 22, 16, .7), rgba(3, 22, 16, 0) 30%); }
+  .stage-pin { display: block; min-height: 0; padding: calc(var(--banner) + 6px) 0 22vh; }
+  .hero .figures { margin-top: 36px; }
+  .hero h1, .hero .lede, .hero .fine { text-shadow: none; }
+  .eyebrow { font-size: 12px; margin-bottom: 16px; }
+}
+@media (max-width: 560px) { .hero .fine { padding-right: 36vw; } }
+
+/* Between a tablet and a small laptop the header links sit closer, so they clear the name. */
+@media (min-width: 901px) and (max-width: 1140px) { .bar nav { gap: 16px; } .bar nav a { font-size: 14px; } .bar { gap: 12px; } }
+
+/* ---- Luis's file: the score as a ring of its three groups, and a what-if view (home.js) ---- */
+.pv-gauge { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 28px; align-items: center; }
+.pv-gauge .parts { margin-top: 0; }
+.ring { position: relative; }
+.ring svg { display: block; width: 100%; height: auto; }
+.ring-bg { stroke: #E6DABF; }
+.ring-arc { transition: stroke-dasharray .45s var(--ease-out), stroke-dashoffset .45s var(--ease-out); }
+.a-intent { stroke: #B8862F; } .a-behavior { stroke: var(--brand); } .a-relationship { stroke: #5E9F76; }
+.ring .pv-total { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; }
+.ring .pv-total b { font-size: clamp(64px, 6vw, 88px); line-height: .8; }
+.ring .pv-total span { font-size: 13px; }
+.parts .fill { transition: width .45s var(--ease-out); }
+.whatif { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; align-content: start; gap: 8px 14px; min-height: 66px; font: 600 14px/1.4 var(--data); color: var(--ink-dark); }
+.whatif button, .b-lang { border: 0; border-radius: 999px; padding: 8px 14px; font: 600 13px/1 var(--data); cursor: pointer; background: var(--ink-dark); color: var(--ivory); }
+.whatif button:hover, .b-lang:hover { background: #12342A; }
+.reason { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; align-items: start; }
+.reason input { width: 20px; height: 20px; margin: 13px 0 0; accent-color: var(--gold-deep); cursor: pointer; }
+.reason.off details { opacity: .55; }
+.reason.off summary span { text-decoration: line-through; }
+.reason.off summary b { color: #7A715C; }
+.draft-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.draft .b-lang { background: var(--ivory-2); color: var(--ink-dark); }
+.draft .b-lang:hover { background: #DDD0B0; }
+.draft .b-lang[aria-pressed="true"] { background: var(--ink-dark); color: var(--ivory); }
+@media (max-width: 560px) {
+  .pv-gauge { grid-template-columns: 1fr; gap: 20px; }
+  .ring { width: min(200px, 60%); }
+  .reason input { margin-top: 16px; }
+}
+.tm .parts .fill { transition: transform 1.1s var(--ease-out) calc(var(--i) * 140ms + 250ms), width .45s var(--ease-out); }
+
+
+/* ---- Pictures behind the later chapters (chapters.js fades each in with its chapter) ----
+   Each sits fixed behind the words and under the compass, dimmed into the page colour, and
+   drifts a little as its chapter scrolls by. The compass film blends by "lighten" beside the
+   signals, so that picture keeps clear of the left of the screen. */
+.bd-pic { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; }
+.bd-pic img { position: absolute; left: -7%; top: -7%; width: 114%; height: 114%; max-width: none; object-fit: cover; opacity: var(--o, .4); will-change: transform; }
+.rm .bd-pic { transition: opacity .6s linear, visibility 0s linear .6s; }
+.rm .bd-pic.on { transition: opacity .6s linear; }
+.bd-signals { --o: .4; -webkit-mask-image: linear-gradient(90deg, transparent 26%, #000 78%); mask-image: linear-gradient(90deg, transparent 26%, #000 78%); }
+.bd-signals img { object-position: 100% 50%; }
+/* Beside Meet NorthGate the sailboat is a small vignette under the N, heading for the five steps.
+   Its water is the page's own emerald, so the soft edge disappears into the page. */
+.bd-meet { --o: .9; }
+.bd-meet img { left: calc(21vw - 41.9vw); top: calc(85vh - 14.9vw); width: 59vw; height: auto; object-fit: fill;
+  -webkit-mask-image: radial-gradient(ellipse 46% 52% at 71% 45%, #000 26%, transparent 100%); mask-image: radial-gradient(ellipse 46% 52% at 71% 45%, #000 26%, transparent 100%); }
+.bd-guard { --o: .72; -webkit-mask-image: linear-gradient(90deg, #000 18%, transparent 64%); mask-image: linear-gradient(90deg, #000 18%, transparent 64%); }
+.bd-guard img { object-position: 78% 50%; }
+/* On gold the sunrise is screened on, so it can only brighten: dark words stay readable. */
+.bd-begin { --o: .7; mix-blend-mode: screen; }
+.bd-begin img { object-position: 30% 40%; }
+@media (max-width: 900px) {
+  .bd-pic { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 30%, transparent 74%); mask-image: linear-gradient(180deg, #000 0, #000 30%, transparent 74%); }
+  .bd-signals { --o: .3; } .bd-guard { --o: .42; }
+  .bd-meet { display: none; }   /* on a phone the five steps fill the screen; a boat behind them only gets in the way */
+  .bd-begin { -webkit-mask-image: none; mask-image: none; }
+}
+/* Guardrails take a full screen, so the bank columns have their moment before the sunrise. */
+@media (min-width: 901px) {
+  .guard { min-height: 100vh; align-content: center; padding-bottom: 6vh; }
+  /* A soft shade behind Luis's score, so the lit office windows never sit under the numbers. */
+  .tally { isolation: isolate; }
+  .tally::before { content: ""; position: absolute; z-index: -1; inset: -44px -40px -36px -44px; border-radius: 28px; background: radial-gradient(ellipse at 50% 50%, rgba(7, 27, 22, .86) 0%, rgba(7, 27, 22, .7) 55%, rgba(7, 27, 22, 0) 100%); }
 }
