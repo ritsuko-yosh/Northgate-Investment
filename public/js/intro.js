@@ -81,21 +81,17 @@ function run() {
     const size = home.s * (0.18 + 0.82 * back(clamp(c * 1.02)));
     const cx = vw / 2 + (home.x - vw / 2) * p;
     const cy = vh * 0.9 + (home.y - vh * 0.9) * p - Math.sin(Math.PI * p) * vh * 0.1;   // rises from below the name in a gentle arc
-    const spin = -16 - 704 * (1 - out(c));   // lands 16 degrees short of north; the live compass swings on from there
+    const spin = -720 * (1 - out(c));
     const tilt = 28 * Math.sin(Math.PI * c) * (1 - c);
     compass.style.width = compass.style.height = `${home.s}px`;
-    compass.style.opacity = (t < SPIN_A ? 0 : out(seg(t, SPIN_A, SPIN_A + 260)) * (1 - seg(t, LAND + 20, LAND + 180))).toFixed(3);
+    compass.style.opacity = (t < SPIN_A ? 0 : out(seg(t, SPIN_A, SPIN_A + 260)) * (1 - seg(t, LAND + 60, HANDOFF))).toFixed(3);
     compass.style.transform = `translate3d(${(cx - home.s / 2).toFixed(2)}px, ${(cy - home.s / 2).toFixed(2)}px, 0) perspective(1200px) rotateX(${tilt.toFixed(2)}deg) rotate(${spin.toFixed(2)}deg) scale(${(size / home.s).toFixed(5)})`;
 
     // The dark screen lifts as everything lands; the live compass takes over underneath.
     intro.style.setProperty('--veil', (1 - out(seg(t, NAME + 500, LAND + 100))).toFixed(3));
 
-    if (t >= NAME + 250) root.classList.add('gate-rise', 'gate-build');   // base, pillars, then the beam, as the compass flies to it
-    if (t >= LAND && root.classList.contains('intro-fly')) {
-      root.classList.remove('intro-fly');
-      root.classList.add('compass-settle');           // the live compass swings past north and comes to rest
-      setTimeout(() => root.classList.remove('compass-settle'), 1500);
-    }
+    if (t >= NAME + 250) root.classList.add('gate-rise');   // the gate builds up as the compass flies to it
+    if (t >= LAND) root.classList.remove('intro-fly');
     if (FREEZE >= 0) return;
     if (t >= HANDOFF) { finish(); return; }
     requestAnimationFrame(frame);
