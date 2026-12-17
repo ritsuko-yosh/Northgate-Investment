@@ -171,6 +171,14 @@ function gateFrame(dt) {
   const nx0 = film.offsetLeft + W / 2;         // layout centre: ignores the translate and scale set here
   const ny = vh / 2;
   const s0 = Math.min(d.width * DOOR_FILL, d.height * 0.96) / W;
+  if (phone()) {
+    // Half-screen windows and tablets: from the doorway to the compass's own corner (the phone layout below the hero).
+    const ny0 = film.offsetTop + W / 2;
+    const cx0 = d.left + d.width / 2, cy0 = d.top + d.height * 0.5;
+    film.style.scale = (s0 + (1 - s0) * e).toFixed(4);
+    film.style.translate = `${((cx0 - nx0) * (1 - e)).toFixed(1)}px ${((cy0 - ny0) * (1 - e)).toFixed(1)}px`;
+    return;
+  }
   // Growth into the N, over the first part of the same range film.js uses to assemble it.
   const fFrom = sigEl.getBoundingClientRect().top + y + vh * 0.2;
   const fTo = meetEl.getBoundingClientRect().top + y + vh * 0.1;
