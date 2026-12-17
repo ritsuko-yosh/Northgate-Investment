@@ -38,9 +38,12 @@ if (MOTION && compass) {
   const v = document.createElement('video');
   v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
   v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
-  v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+  const body = compass.querySelector('.si-c-body');
+  // Only once a frame is really on screen does the clip replace the still (never both needles at once).
+  v.addEventListener('playing', () => { v.classList.add('on'); body.classList.add('playing'); }, { once: true });
+  v.addEventListener('error', () => { v.classList.remove('on'); body.classList.remove('playing'); });
   v.src = '/assets/film/loop.mp4';
-  compass.querySelector('.si-c-body').append(v);
+  body.append(v);
   v.play().catch(() => { /* the still stays */ });
 }
 if (MOTION && compass && matchMedia('(pointer: fine)').matches) {

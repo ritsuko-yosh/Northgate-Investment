@@ -16,9 +16,12 @@
 .si-compass { position: absolute; z-index: 1; right: 7%; bottom: 7%; width: min(40%, 330px); aspect-ratio: 1; margin: 0; pointer-events: none; }
 .si-c-body { position: absolute; inset: 0; }
 .si-c-body > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); mask-image: radial-gradient(closest-side, #000 82%, transparent 100%); }
-/* The needle-swing loop (motion on only) sits over the still and takes over once it plays. */
-.si-c-body video { opacity: 0; mix-blend-mode: lighten; transition: opacity .6s var(--ease); }
+/* The needle-swing loop (motion on only) takes the still's place once it plays: one compass, one needle.
+   The clip starts in the still's pose, so the swap is not seen. Motion off, or a clip that cannot play: the still stays. */
+.si-c-body video { opacity: 0; transition: opacity .2s linear; }
 .si-c-body video.on { opacity: 1; }
+.si-c-body img { transition: opacity .01s linear .2s; }
+.si-c-body.playing img { opacity: 0; }
 .si-fine { position: relative; z-index: 2; font-size: 13px; color: #8FB39C; max-width: 34em; }
 
 /* the motion switch, on the dark panel */
