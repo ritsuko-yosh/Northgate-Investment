@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } fr
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { ROOT } from './config.mjs';
+import { composeNote } from './note_wording.mjs';
 
 const DATA = JSON.parse(readFileSync(path.join(ROOT, 'server/data/data.json'), 'utf8'));
 const VAR = process.env.NORTHGATE_VAR ? path.resolve(process.env.NORTHGATE_VAR) : path.join(ROOT, 'server/var');
@@ -428,7 +429,7 @@ export function offerFor(user, id) {
     reasons: o.reasons,
     evidence: o.evidence.map((e) => (e.source === 'message' ? { ...e, evidence: stripSignature(e.evidence) } : e)),
     considered: o.considered,
-    note: o.note && o.kind === 'offer' ? { language: o.note.language, text: o.note.text, buttons: o.note.buttons, text_en: o.note.language !== 'en' ? o.note.text_en : null, rm_call_also: o.note.rm_call_also, second_check: o.note.second_check } : null,
+    note: o.note && o.kind === 'offer' ? offerNoteView(id, o) : null,
     approval: { status: o.kind === 'offer' ? st.status : null, label: o.kind === 'offer' ? OFFER_STATUS[st.status] : null, events: (st.events || []).slice(-20).reverse() },
     human_review: HUMAN_REVIEW[id]?.why || null,
     caveats: [
@@ -437,6 +438,15 @@ export function offerFor(user, id) {
       'Pilot lift is the leave rate without an offer minus the leave rate with one (Sep 2026 pilot); the team flagged its direction to confirm.',
     ],
   };
+}
+// What the approver reads before deciding: the words the client will see. Where NorthGate's own wording applies
+// (note_wording.mjs) that is shown, with the plan's original text beside it, because the second check ran on the original.
+function offerNoteView(id, o) {
+  const n = o.note, ours = ourNote(id);
+  const base = { language: n.language, text: n.text, buttons: n.buttons, text_en: n.language !== 'en' ? n.text_en : null, rm_call_also: n.rm_call_also, second_check: n.second_check, wording: 'plan', title: null, plan_text: null };
+  if (!ours) return base;
+  if (n.language === 'en') return { ...base, text: ours.text, buttons: ours.buttons, wording: 'northgate', title: ours.title, plan_text: n.text };
+  return { ...base, text_en: ours.text, wording: 'northgate', title: ours.title, plan_text: n.text_en };
 }
 // The approval queue: what this user decides on (advisor, RM) or every offer (auditor, read-only).
 export function offerQueue(user) {
@@ -494,7 +504,8 @@ export function noteChecks(id) {
     { key: 'not_continued', label: 'The client has not chosen Continue transfer or submitted a transfer', ok: !app.continued },
   ];
   // A last safety net on the text itself: no dollar figures, no links.
-  const clean = Boolean(o?.note?.text) && !NOTE_BLOCK.test(o.note.text) && !NOTE_BLOCK.test(o.note.text_en || '');
+  const ours = ourNote(id);
+  const clean = Boolean(o?.note?.text) && !NOTE_BLOCK.test(o.note.text) && !NOTE_BLOCK.test(o.note.text_en || '') && !(ours && NOTE_BLOCK.test(`${ours.title}\n${ours.text}`));
   // After Learn more the client has had the note; it does not come back on the next visit.
   return { checks, show: checks.every((x) => x.ok) && clean && !app.note_closed, text_clean: clean, note_closed: app.note_closed };
 }
@@ -523,6 +534,7 @@ export const APP_EVENTS = {
   open_transfer: 'Client app: opened the Transfer page',
   shown: 'Client app: in-app note shown',
   learn_more: 'Client app: tapped Learn more',
+  meet_advisor: 'Client app: tapped Meet my advisor',
   dismiss: 'Client app: closed the note',
   continue: 'Client app: tapped Continue transfer',
   submit: 'Client app: submitted the transfer',
@@ -533,15 +545,34 @@ export function clientAppEvent(user, id, event, language = null) {
   app.events.push({ ts: new Date().toISOString(), event, label: APP_EVENTS[event], language, by: `${user.name} (${self ? 'client' : 'demo'})` });
   if (event === 'continue') app.continued = true;
   if (event === 'submit') { app.submitted = true; app.continued = true; }
-  if (event === 'learn_more' || event === 'dismiss') app.note_closed = true;
+  if (event === 'learn_more' || event === 'meet_advisor' || event === 'dismiss') app.note_closed = true;
   saveState();
   log(user, APP_EVENTS[event], { client_id: id, rm_id: OFFERS.clients[id]?.rm_id || null, detail: `${self ? 'Client portal (demo client sign-in)' : 'Client app simulation'}${language ? `; note in ${language === 'es' ? 'Spanish' : 'English'}` : ''}` });
 }
 // What the client's screen receives: the note and two equal buttons. Nothing else. The demo shows the approved
 // English version by default; 'client' shows it in the client's own language, as the real app would.
+// NorthGate's own wording (note_wording.mjs) for products that have one, filled from the client's own records.
+// Share counts come from the client's account summary where the portal has it, otherwise from the counts in the
+// plan's own note sentence. Null means: use the plan's note text as it is.
+function holdingsOf(id) {
+  const s = PORTAL[id]?.summary;
+  if (s) return { rsu: s.rsu_shares || 0, espp: s.espp_shares || 0 };
+  const t = OFFERS.clients[id]?.note?.text_en || '';
+  const n = (re) => Number((re.exec(t)?.[1] || '0').replace(/,/g, ''));
+  return { rsu: n(/([\d,]+) RSU shares/), espp: n(/([\d,]+) ESPP shares/) };
+}
+function ourNote(id) {
+  const o = OFFERS.clients[id];
+  const c = clientById.get(id);
+  if (!o?.note || o.kind !== 'offer' || !c) return null;
+  return composeNote(o.product_id, { first_name: c.first_name, ...holdingsOf(id) }, DISCLAIMER);
+}
 export function clientNote(id, lang = 'en') {
   const n = OFFERS.clients[id]?.note;
   if (!n) return null;
+  // Our wording is English. A client who reads Spanish still gets the plan's Spanish note when it is asked for.
+  const ours = lang === 'client' && n.language !== 'en' ? null : ourNote(id);
+  if (ours) return { language: 'en', product: ours.title, text: ours.text, buttons: ours.buttons };
   const product = OFFERS.clients[id]?.product_name || null;
   if (lang === 'client' || n.language === 'en' || !n.text_en) return { language: n.language, product, text: n.text, buttons: n.buttons.slice(0, 2) };
   return { language: 'en', product, text: n.text_en, buttons: n.buttons_en.slice(0, 2) };

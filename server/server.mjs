@@ -10,6 +10,7 @@ import * as n8n from './n8n.mjs';
 import { recheck } from './recheck.mjs';
 import * as assistant from './assistant.mjs';
 import * as providers from './providers.mjs';
+import * as connections from './connections.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const USERS = JSON.parse(readFileSync(path.join(ROOT, 'server/users.json'), 'utf8')).users;
@@ -35,6 +36,29 @@ function sameSecret(a, b) {
   const hb = createHash('sha256').update(String(b)).digest();
   return timingSafeEqual(ha, hb);
 }
+// Grader sign-in. GRADER_PASSCODE opens a read-only auditor session without the one-time code, so the professor can
+// mark the site alone. Off when the variable is blank or equal to the demo passcode.
+const GRADER = { username: 'grader', name: 'Grader', role: 'auditor', grader: true, photo: null };
+const GRADER_NOTICE = 'Grader access: one-time code skipped for grading. Normal users must use MFA.';
+const graderOn = () => Boolean(config.graderPasscode) && Boolean(config.demoPasscode) && !sameSecret(config.graderPasscode, config.demoPasscode);
+// Wrong passcodes per visitor address: 5 within 15 minutes lock every passcode but the demo one (so the grader
+// passcode too) for 15 minutes. A short passcode is easy to guess on a public site; this makes guessing slow.
+const WRONG_MAX = 5, WRONG_LOCK_MS = 15 * 60e3;
+const wrongTries = new Map(); // ip -> { n, first, until }
+function passcodeLocked(ip) {
+  const w = wrongTries.get(ip);
+  if (!w) return false;
+  if (w.until) { if (w.until > Date.now()) return true; wrongTries.delete(ip); return false; }
+  if (Date.now() - w.first > WRONG_LOCK_MS) wrongTries.delete(ip);
+  return false;
+}
+function wrongPasscode(ip) {
+  if (wrongTries.size > 5000) for (const [k, w] of wrongTries) if ((w.until || w.first + WRONG_LOCK_MS) < Date.now()) wrongTries.delete(k);
+  const w = wrongTries.get(ip) || { n: 0, first: Date.now(), until: 0 };
+  w.n += 1;
+  if (w.n >= WRONG_MAX) w.until = Date.now() + WRONG_LOCK_MS;
+  wrongTries.set(ip, w);
+}
 function getSession(req) {
   const id = (req.headers.cookie || '').split(/;\s*/).map((c) => c.split('=')).find(([k]) => k === 'ng_session')?.[1];
   const s = id && sessions.get(id);
@@ -52,7 +76,7 @@ function cookie(id, maxAge) {
 }
 function publicUser(u) {
   const { username, name, role, rm_id = null, photo = null } = u;
-  return { username, name, role, rm_id, photo };
+  return { username, name, role, rm_id, photo, ...(u.grader ? { grader: true } : {}) };
 }
 
 // ---------------- helpers ----------------
@@ -181,11 +205,26 @@ async function api(req, res, url, session) {
 
   // ---- sign-in (no session yet) ----
   if (p === '/api/auth/start' && method === 'POST') {
-    if (rateLimited(clientIp(req))) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
+    const ip = clientIp(req);
+    if (rateLimited(ip)) return send(res, 429, { error: 'Too many attempts. Wait ten minutes.' });
     if (!config.demoPasscode) return send(res, 503, { error: 'Sign-in is not configured. Set DEMO_PASSCODE on the server.' });
     const { username, passcode } = await readJson(req);
+    // The page is the same for everyone; the passcode decides. Both comparisons always run, in constant time.
+    const isDemo = sameSecret(passcode, config.demoPasscode);
+    const isGrader = sameSecret(passcode, config.graderPasscode || config.demoPasscode) && graderOn();
+    if (!isDemo) {
+      if (passcodeLocked(ip)) return send(res, 429, { error: 'Too many wrong tries. Wait 15 minutes.' });
+      if (!isGrader) { wrongPasscode(ip); return send(res, 401, { error: 'Wrong passcode.' }); }
+      wrongTries.delete(ip);
+      const sid = randomBytes(32).toString('hex');
+      sessions.set(sid, { user: GRADER, created: Date.now(), seen: Date.now() });
+      store.log(GRADER, 'Grader signed in', { detail: 'One-time code skipped for grading (grader passcode). Read-only auditor access.' });
+      console.log('[grader] signed in: one-time code skipped, read-only auditor session');
+      return send(res, 200, { user: publicUser(GRADER), grader: true }, { 'Set-Cookie': cookie(sid, config.sessionMaxHours * 3600) });
+    }
     const u = userByName.get(String(username || ''));
-    if (!u || !sameSecret(passcode, config.demoPasscode)) return send(res, 401, { error: 'That sign-in did not match.' });
+    if (!u) return send(res, 401, { error: 'That sign-in did not match.' });
+    wrongTries.delete(ip);
     const cid = randomBytes(16).toString('hex');
     const code = String(randomInt(0, 1e6)).padStart(6, '0');
     challenges.set(cid, { username: u.username, code, expires: Date.now() + 5 * 60e3, tries: 0 });
@@ -240,7 +279,7 @@ async function api(req, res, url, session) {
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
   }
   if (p === '/api/me' && method === 'GET') {
-    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo() });
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo(), notice: user.grader ? GRADER_NOTICE : null });
   }
 
   // ---- the client portal (demo client sign-in) ----
@@ -277,7 +316,7 @@ async function api(req, res, url, session) {
       return send(res, 200, { ok: true, view: store.portalFor(user) });
     }
     const ev = String(body.event || '');
-    if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+    if (!['learn_more', 'meet_advisor', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
     store.clientAppEvent(user, id, ev);
     return send(res, 200, { ok: true, view: store.portalFor(user) });
   }
@@ -470,7 +509,7 @@ async function api(req, res, url, session) {
     }
     if (action === 'event') {
       const ev = String(body.event || '');
-      if (!['learn_more', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
+      if (!['learn_more', 'meet_advisor', 'dismiss', 'continue', 'submit'].includes(ev)) return send(res, 400, { error: 'Unknown event.' });
       store.clientAppEvent(user, id, ev);
       return send(res, 200, { ok: true, view: store.clientAppFor(user, id) });
     }
@@ -667,6 +706,47 @@ async function api(req, res, url, session) {
       session: { idle_minutes: config.sessionIdleMinutes, max_hours: config.sessionMaxHours }, users: USERS.map(publicUser),
     });
   }
+  // ---- AI connections: the firm's own provider keys. Admin only, on the server. Keys go in, never out. ----
+  if (p.startsWith('/api/admin/ai-connections')) {
+    if (user.role !== 'admin') return deny(res, 'Only an admin can see or change AI connections.');
+    const aiView = () => ({
+      saving_ready: connections.ready(),
+      default_engine: providers.defaultEngine(),
+      providers: providers.ORDER.map((id) => ({
+        id, label: providers.PROVIDERS[id].label, vendor: providers.PROVIDERS[id].vendor,
+        models: providers.modelsFor(id), default_model: providers.defaultModelOf(id), default_key_set: providers.defaultKeySet(id),
+        in_use: providers.sourceOf(id), connection: connections.view(id),
+      })),
+    });
+    const mDel = p.match(/^\/api\/admin\/ai-connections\/(claude|openai|gemini)$/);
+    if (p === '/api/admin/ai-connections' && method === 'GET') return send(res, 200, aiView());
+    if (mDel && method === 'DELETE') {
+      const label = providers.PROVIDERS[mDel[1]].label;
+      if (!connections.remove(mDel[1])) return send(res, 404, { error: `There is no saved ${label} key.` });
+      store.log(user, 'AI connection removed', { detail: `${label}: the firm's key was removed. ${providers.defaultKeySet(mDel[1]) ? 'The default key answers again.' : 'No default key is set.'}` });
+      return send(res, 200, { ok: true, message: `${label} key removed.`, ...aiView() });
+    }
+    if (method !== 'POST' || !['/api/admin/ai-connections', '/api/admin/ai-connections/test'].includes(p)) return send(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req);
+    const id = String(body.provider || '');
+    if (!providers.PROVIDERS[id]) return send(res, 400, { error: 'Pick a provider: Claude, ChatGPT or Gemini.' });
+    const label = providers.PROVIDERS[id].label;
+    const typed = body.key == null || body.key === '' ? null : connections.cleanKey(body.key);
+    if (body.key && !typed) return send(res, 400, { error: 'That does not look like an API key. Paste the whole key, with no spaces.' });
+    const model = String(body.model || connections.view(id)?.model || providers.defaultModelOf(id));
+    if (!providers.modelsFor(id).includes(model)) return send(res, 400, { error: `Pick one of the listed ${label} models.` });
+    if (p === '/api/admin/ai-connections/test') {
+      // A real call to the provider, so it is rate limited. It costs a fraction of a cent on the key being tested.
+      if (rateLimited('aitest:' + user.username)) return send(res, 429, { error: 'Too many tests in a short time. Try again in a few minutes.' });
+      const r = await providers.test(id, { key: typed, model });
+      store.log(user, 'Tested AI connection', { detail: `${label} · ${r.model} · ${typed ? 'typed key' : 'saved key'} · ${r.ok ? `ok ${r.latency_ms} ms` : `failed (${r.code})`}` });
+      return send(res, 200, { ...r, message: r.ok ? `${label} answered in ${r.latency_ms} ms with ${r.model}.` : r.message, ...aiView() });
+    }
+    const r = connections.save(id, { key: typed, model, by: user.name });
+    // The log says who, when, which provider and which model. Never the key, not even its last characters.
+    store.log(user, r.created ? 'AI connection added' : 'AI connection changed', { detail: `${label} · ${model}${r.created ? '' : r.key_changed ? ' · key replaced' : ' · model changed, same key'}` });
+    return send(res, 200, { ok: true, message: `${label} key saved. Only its last 4 characters are shown from now on.`, ...aiView() });
+  }
   if (p === '/api/admin/assistant/compare' && method === 'POST') {
     if (user.role !== 'admin') return deny(res);
     if (rateLimited('compare:' + user.username)) return send(res, 429, { error: 'Too many comparison runs. Try again later.' });
@@ -706,4 +786,5 @@ server.listen(config.port, config.host, () => {
   console.log(`NorthGate running at http://${config.host}:${config.port}`);
   console.log(`n8n: ${n8n.status().mode} mode${n8n.status().mode === 'demo' ? ' (set N8N_* in .env to connect)' : ''}`);
   if (!config.demoPasscode) console.log('Sign-in disabled: set DEMO_PASSCODE in .env');
+  if (config.graderPasscode) console.log(graderOn() ? 'Grader sign-in: on (read-only, one-time code skipped, every use is logged)' : 'Grader sign-in: off (GRADER_PASSCODE must differ from DEMO_PASSCODE)');
 });

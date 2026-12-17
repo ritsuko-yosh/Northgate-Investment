@@ -1,10 +1,15 @@
-# Render Blueprint: deploys the NorthGate server as one web service on the free plan.
+# Render Blueprint: deploys the NorthGate server as one web service. The Starter plan (paid) is needed for the
+# small persistent disk that keeps the encrypted AI keys across restarts; everything else still resets.
 # Render > New > Blueprint > pick this repository. It asks for DEMO_PASSCODE; never commit it.
 services:
   - type: web
     name: northgate
     runtime: node
-    plan: free
+    plan: starter
+    disk:
+      name: northgate-keys
+      mountPath: /var/data
+      sizeGB: 1
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /
@@ -20,3 +25,11 @@ services:
         value: "true"
       - key: DEMO_PASSCODE
         sync: false
+      # Optional, set by hand in the Render dashboard, never committed:
+      # GRADER_PASSCODE opens read-only grader access; AI_KEYS_SECRET encrypts keys saved on the AI connections page.
+      - key: GRADER_PASSCODE
+        sync: false
+      - key: AI_KEYS_SECRET
+        sync: false
+      - key: AI_KEYS_DIR
+        value: /var/data

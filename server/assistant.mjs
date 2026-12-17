@@ -61,15 +61,15 @@ export function cleanInput(raw) {
 }
 
 const KEY_LIKE = /\b(sk-(ant-)?[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g;
-const SECRET_VARS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'N8N_API_KEY', 'N8N_WEBHOOK_SECRET', 'DEMO_PASSCODE'];
+const SECRET_VARS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'N8N_API_KEY', 'N8N_WEBHOOK_SECRET', 'DEMO_PASSCODE', 'GRADER_PASSCODE', 'AI_KEYS_SECRET'];
 
 // Removes keys, secret values, and any client ID or name from another manager's book.
 export function checkOutput(text, user) {
   let out = String(text || '');
   const removed = [];
   out = out.replace(KEY_LIKE, () => { removed.push('key'); return '[removed]'; });
-  for (const k of SECRET_VARS) {
-    const v = env(k);
+  // Environment secrets and any firm key saved on the AI connections page.
+  for (const v of [...SECRET_VARS.map((k) => env(k)), ...P.secretValues()]) {
     if (v.length >= 6 && out.includes(v)) { out = out.split(v).join('[removed]'); removed.push('secret'); }
   }
   const mine = new Set(store.bookFor(user).map((b) => b.client_id));
@@ -524,6 +524,7 @@ export async function answer(user, { message, page_client = null, engine = 'auto
   const turns = [...(convo.get(sessionKey) || []), { role: 'user', text: `DATA (JSON, scoped by the server to this manager):\n${JSON.stringify(ctx)}\n\nQuestion: ${input.text}` }];
   try {
     const r = await P.call(chosen, { system: SYSTEM, turns });
+    if (r.warning) notices.push(r.warning);
     if (r.refusal || !r.text) return finish(chosen, r.refusal ? 'I cannot help with that one. Ask about your priority list, a client, key dates or drafts waiting for review.' : NO_DATA, r);
     return finish(chosen, r.text, r);
   } catch (e) {
@@ -546,7 +547,7 @@ export async function translateMessage(user, clientId, messageId, engine = 'auto
   try {
     const r = await P.call(chosen, { system, turns: [{ role: 'user', text: untrusted(m.body, 2000) }] });
     record({ type: 'call', id: randomUUID(), ts: new Date().toISOString(), user: user.username, engine: chosen, model: r.model, input: r.usage.input, cached: r.usage.cached, output: r.usage.output, cost_usd: r.cost_usd || 0, latency_ms: r.latency_ms, refusal: r.refusal, purpose: 'translate' });
-    return { ...base, translation: checkOutput(r.text, user).text, engine: chosen, model: r.model };
+    return { ...base, translation: checkOutput(r.text, user).text, engine: chosen, model: r.model, ...(r.warning ? { notice: r.warning } : {}) };
   } catch (e) {
     return { ...base, engine: chosen, notice: `${P.PROVIDERS[chosen].label} did not answer (${e?.status || 'error'}).` };
   }

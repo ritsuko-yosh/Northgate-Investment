@@ -26,6 +26,11 @@ export const config = {
   trustProxy: env('TRUST_PROXY', 'false') === 'true',
   // Demo sign-in. In production this is replaced by the firm's managed identity provider (OIDC/SAML with MFA).
   demoPasscode: env('DEMO_PASSCODE'),
+  // Grader sign-in (class marking only): this second passcode skips the one-time code and opens a read-only
+  // auditor session named "Grader". Environment only, never in code. Blank = the grader path is off.
+  graderPasscode: env('GRADER_PASSCODE'),
+  // Encrypts the AI provider keys an admin saves on the "AI connections" page. Blank = saving keys is off.
+  aiKeysSecret: env('AI_KEYS_SECRET'),
   // Sign-in codes and follow-up reminders are emailed through the n8n "NorthGate notices" workflow,
   // which only ever sends to one fixed demo inbox. MFA_EMAIL is that inbox (shown masked in the app).
   // Webhook blank: codes are printed in the server console instead and reminder emails are off.

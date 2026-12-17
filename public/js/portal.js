@@ -58,6 +58,7 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 const screen = document.getElementById('cv-screen');
 let ME = null;
 let NOTE = null;
+let RM = null; // the client's own relationship manager, as shown on the Transfer page
 const pct = (n, t) => (t ? Math.round((n / t) * 100) : 0);
 const daysBetween = (a, b) => Math.round((new Date(b.slice(0, 10) + 'T12:00:00') - new Date(a.slice(0, 10) + 'T12:00:00')) / 864e5);
 const motionOn = () => !document.documentElement.classList.contains('rm');
@@ -162,15 +163,21 @@ function guides() {
 }
 
 // ---- Transfer ----
-// The approved note as a banner: the matched product on a dark stub, the note word for word, two equal buttons.
-function noteBox(id, h, title, product, lines, btns, lang) {
+// The approved note as a banner: its title on a dark stub, the note word for word, two equal buttons.
+function noteBox(id, h, title, product, lines, btns, lang, extra = '') {
   return `<aside class="pt-note${product ? '' : ' no-prod'}" id="${id}" aria-labelledby="${id}-t" lang="${esc(lang)}"><${h} class="pt-nt" id="${id}-t">${esc(title)}</${h}>
-    ${product ? `<p class="pt-prod">${esc(product)}</p>` : ''}<div class="pt-nb">${lines.map((l, i) => `<p${lines.length > 1 && i === lines.length - 1 ? ' class="pt-fine"' : ''}>${esc(l)}</p>`).join('')}</div>
+    ${product ? `<p class="pt-prod">${esc(product)}</p>` : ''}<div class="pt-nb">${lines.map((l, i) => `<p${lines.length > 1 && i === lines.length - 1 ? ' class="pt-fine"' : ''}>${esc(l)}</p>`).join('')}${extra}</div>
     <div class="cv-btns">${btns.map(([k, n]) => `<button class="cv-b" type="button" data-cv="${k}">${esc(n)}</button>`).join('')}</div></aside>`;
 }
 function banner(note) {
   const [title, ...rest] = note.text.split('\n');
-  return noteBox('pt-note', 'h2', title, note.product, rest, [['continue', note.buttons[0]], ['learn_more', note.buttons[1]]], note.language);
+  // Continue transfer is always first; the second button is the offer ("Meet my advisor", or "Learn more" on older notes).
+  const html = noteBox('pt-note', 'h2', title, note.product, rest, [['continue', note.buttons[0]], [note.buttons[1] === 'Meet my advisor' ? 'meet_advisor' : 'learn_more', note.buttons[1]]], note.language);
+  // Entrance: once per visit the banner waits half a second, then slides down and fades in (CSS .pt-enter). Its
+  // space is kept from the start, so the form below never moves. Skipped when motion is off.
+  let seen = true;
+  try { seen = !!sessionStorage.getItem('pt_note_in'); if (!seen) sessionStorage.setItem('pt_note_in', '1'); } catch { /* no storage: no entrance */ }
+  return seen || !motionOn() ? html : html.replace('class="pt-note', 'class="pt-note pt-enter');
 }
 const CHOICES = (s) => [
   ['all', 'All shares and cash'],
@@ -235,10 +242,11 @@ async function transfer() {
   try { r = await post('/api/portal/open'); } catch { /* form only */ }
   if (location.hash.replace('#', '') !== 'transfer') return;
   NOTE = r.show ? r.note : null;
+  RM = m?.rm || null;
   frame('transfer', BAND_TX, transferForm(a, NOTE ? banner(NOTE) : '', m?.rm));
 }
 async function restartDemo() {
-  try { await post('/api/portal/demo', { reset: true }); sessionStorage.removeItem('pt_tx'); toast('Demo restarted.'); } catch (x) { return toast(x.message); }
+  try { await post('/api/portal/demo', { reset: true }); sessionStorage.removeItem('pt_tx'); sessionStorage.removeItem('pt_note_in'); toast('Demo restarted.'); } catch (x) { return toast(x.message); }
   if (location.hash === '#transfer') route(); else location.hash = 'transfer';
 }
 
@@ -263,6 +271,13 @@ screen.addEventListener('click', async (e) => {
     await post('/api/portal/event', { event: k });
     if (k === 'learn_more') {
       note.outerHTML = noteBox('pt-note', 'h2', 'Thank you', NOTE?.product, ['A Northgate advisor will reach out to explain the options. Your transfer is not changed or delayed.'], [['ok', 'OK']], 'en');
+      document.querySelector('#pt-note .cv-b').focus(); return;
+    }
+    if (k === 'meet_advisor') {
+      // There is no booking page, so the button leads to the person who sets the meeting up: the client's own
+      // relationship manager, the same contact shown lower on this page. Nothing is sent on the client's behalf.
+      const who = RM?.name ? [`${RM.name}, your relationship manager, will introduce you to your private advisor and set up a time that suits you.`, 'Your transfer is not changed or delayed.'] : ['Your relationship manager will introduce you to your private advisor. Your transfer is not changed or delayed.'];
+      note.outerHTML = noteBox('pt-note', 'h2', 'Meet your advisor', NOTE?.product, who, [['ok', 'OK']], 'en', RM?.phone ? `<p class="pt-meet">${tel(RM.phone)}</p>` : '');
       document.querySelector('#pt-note .cv-b').focus(); return;
     }
     note?.remove();
