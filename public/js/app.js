@@ -8,7 +8,7 @@ const money = (n) => (n == null ? '—' : '$' + Math.round(n).toLocaleString('en
 const fmtDate = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const fmtShort = (d) => (d ? new Date(d.length <= 10 ? d + 'T12:00:00' : d.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—');
 const fmtTime = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
-let ME = null, N8N = 'demo', CURRENT_CLIENT = null, lastRoute = '';
+let ME = null, N8N = 'demo', NOTICE = null, CURRENT_CLIENT = null, lastRoute = '';
 
 // ---------------- platform and motion ----------------
 // pref.js decides: the device's Reduce Motion setting by default, or the person's Motion switch.
@@ -40,7 +40,7 @@ function animateIn(root = view) {
 
 // Swap the page content inside a view transition when the browser has one (Chrome, Edge, Safari 18+).
 function paint(html, after) {
-  const swap = () => { view.innerHTML = html; view.querySelector('[data-dismiss]')?.addEventListener('click', (e) => e.target.closest('.disclosure').remove()); after?.(); animateIn(); };
+  const swap = () => { view.innerHTML = (NOTICE ? `<div class="grader-bar" role="status"><span class="gb-tag">Grader</span><span>${esc(NOTICE)}</span><span class="gb-ro">Read-only</span></div>` : '') + html; view.querySelector('[data-dismiss]')?.addEventListener('click', (e) => e.target.closest('.disclosure').remove()); after?.(); animateIn(); };
   if (!REDUCED && document.startViewTransition && view.dataset.ready) document.startViewTransition(swap);
   else { swap(); if (!REDUCED) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); } }
   view.dataset.ready = '1';
@@ -76,6 +76,7 @@ const ICON = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   offer: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -84,23 +85,23 @@ const canAsk = () => ['manager', 'auditor'].includes(ME?.role);
 // ---------------- shell ----------------
 async function boot() {
   const me = await api('/api/me');
-  ME = me.user; N8N = me.n8n.mode;
+  ME = me.user; N8N = me.n8n.mode; NOTICE = me.notice || null;
   if (ME.role === 'client') return location.replace('/portal/');
   const links = {
     manager: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Action history', 'clock']],
     auditor: [['#home', 'Overview', 'home'], ['#clients', 'Clients', 'users'], ['#cases', 'Cases', 'cases'], ['#offers', 'Offers', 'offer'], ['#report', 'Monthly report', 'chart'], ['#history', 'Audit log', 'clock']],
     advisor: [['#cases', 'Referrals', 'cases'], ['#offers', 'Offer approvals', 'offer'], ['#history', 'My actions', 'clock']],
-    admin: [['#admin', 'Users and integrations', 'gear'], ['#history', 'Admin log', 'clock']],
+    admin: [['#admin', 'Users and integrations', 'gear'], ['#ai', 'AI connections', 'plug'], ['#history', 'Admin log', 'clock']],
   }[ME.role];
   document.getElementById('nav').innerHTML = links.map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(t)}</span></a>`).join('');
-  const short = { Overview: 'Overview', Clients: 'Clients', Cases: 'Cases', 'Action history': 'History', 'Audit log': 'Audit', Referrals: 'Referrals', 'My actions': 'History', 'Users and integrations': 'Admin', 'Admin log': 'Log' };
+  const short = { Overview: 'Overview', Clients: 'Clients', Cases: 'Cases', 'Action history': 'History', 'Audit log': 'Audit', Referrals: 'Referrals', 'My actions': 'History', 'Users and integrations': 'Admin', 'AI connections': 'AI keys', 'Admin log': 'Log' };
   // The phone tab bar keeps five items; the monthly report is reached from the Overview there.
   const tabItems = links.filter(([h]) => h !== '#report').map(([h, t, i]) => `<a href="${h}">${svg(i)}<span>${esc(short[t] || t)}</span></a>`);
   if (canAsk()) tabItems.splice(2, 0, `<button type="button" class="ask" data-open-chat><img src="/assets/art/ai-assistant.webp" alt="" width="24" height="24"><span>Ask</span></button>`);
   const tabs = document.getElementById('tabs');
   tabs.innerHTML = tabItems.join('');
   tabs.style.gridTemplateColumns = `repeat(${tabItems.length}, 1fr)`;
-  const role = { manager: `Relationship manager · ${ME.rm_id}`, auditor: 'Auditor · read-only', advisor: 'Licensed advisor', admin: 'Admin' }[ME.role];
+  const role = { manager: `Relationship manager · ${ME.rm_id}`, auditor: ME.grader ? 'Grader · read-only auditor' : 'Auditor · read-only', advisor: 'Licensed advisor', admin: 'Admin' }[ME.role];
   document.getElementById('me').innerHTML = `${ME.photo ? `<img src="${esc(ME.photo)}" alt="">` : `<span class="avatar">${esc(ME.name[0])}</span>`}
     <div><b>${esc(ME.name)}</b><small>${esc(role)}</small></div><button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false">Motion</button><button type="button" id="signout">Sign out</button>`;
   window.ngMotion?.paint();
@@ -144,6 +145,7 @@ async function route() {
     else if (h.startsWith('#report')) await report(new URLSearchParams(h.split('?')[1] || ''));
     else if (h === '#history') await history();
     else if (h === '#admin') await admin();
+    else if (h === '#ai') await aiConnections();
     else paint('<p class="empty">Page not found.</p>');
   } catch (e) {
     if (e.message !== 'signed out') paint(`<div class="notice stop">${esc(e.message)}</div>`);
@@ -810,7 +812,7 @@ async function cases() {
 // appears only when all six checks pass. The page gets the note text and two equal buttons, never expected value,
 // dollar figures or links. The demo shows the approved English version; a switch shows the client's own language.
 const CV_T = {
-  en: { nav: ['Accounts', 'Key dates', 'Messages', 'Transfer', 'Guides'], hi: 'Hi', title: 'Transfer shares to another firm', lead: 'Move shares from your Northgate stock plan account to an account at another firm.', firm: 'Receiving firm', firmPh: 'Name of the other firm', acct: 'Account number at the other firm', shares: 'Shares to move', all: 'All shares', btn: 'Transfer', done: 'Your transfer has started.', doneSub: 'You can follow it under Recent activity on the Accounts page.', thanks: 'Thank you', learn: 'A Northgate advisor will reach out to explain the options. Your transfer is not changed or delayed.', ok: 'OK', close: 'Close' },
+  en: { nav: ['Accounts', 'Key dates', 'Messages', 'Transfer', 'Guides'], hi: 'Hi', title: 'Transfer shares to another firm', lead: 'Move shares from your Northgate stock plan account to an account at another firm.', firm: 'Receiving firm', firmPh: 'Name of the other firm', acct: 'Account number at the other firm', shares: 'Shares to move', all: 'All shares', btn: 'Transfer', done: 'Your transfer has started.', doneSub: 'You can follow it under Recent activity on the Accounts page.', thanks: 'Thank you', learn: 'A Northgate advisor will reach out to explain the options. Your transfer is not changed or delayed.', meet: 'Your relationship manager will introduce you to your private advisor and set up a time. Your transfer is not changed or delayed.', ok: 'OK', close: 'Close' },
   es: { nav: ['Cuentas', 'Fechas clave', 'Mensajes', 'Transferir', 'Guías'], hi: 'Hola', title: 'Transferir acciones a otra firma', lead: 'Mueva las acciones de su cuenta del plan de acciones de Northgate a una cuenta en otra firma.', firm: 'Firma que recibe', firmPh: 'Nombre de la otra firma', acct: 'Número de cuenta en la otra firma', shares: 'Acciones a mover', all: 'Todas las acciones', btn: 'Transferir', done: 'Su transferencia ha comenzado.', doneSub: 'Puede seguirla en Actividad reciente, en la página Cuentas.', thanks: 'Gracias', learn: 'Un asesor de Northgate se comunicará con usted para explicarle las opciones. Su transferencia no cambia ni se retrasa.', ok: 'Entendido', close: 'Cerrar' },
 };
 const LANG_NAME = { en: 'English', es: 'Spanish' };
@@ -864,7 +866,7 @@ async function clientView(id) {
     const shown = CV_BANNER; CV_BANNER = null;
     if (shown) {
       const [title, ...rest] = shown.text.split('\n');
-      screen.querySelector('.cv-fields')?.insertAdjacentHTML('beforebegin', noteBox('cv-note', 'h4', title, shown.product, rest, [['continue', shown.buttons[0]], ['learn_more', shown.buttons[1]]], shown.language));
+      screen.querySelector('.cv-fields')?.insertAdjacentHTML('beforebegin', noteBox('cv-note', 'h4', title, shown.product, rest, [['continue', shown.buttons[0]], [shown.buttons[1] === 'Meet my advisor' ? 'meet_advisor' : 'learn_more', shown.buttons[1]]], shown.language));
     }
     view.querySelector('#cv-open')?.addEventListener('click', async () => {
       try {
@@ -884,8 +886,8 @@ async function clientView(id) {
       try {
         if (k === 'ok') return clientView(id);
         await ev(k);
-        if (k === 'learn_more') {
-          screen.querySelector('#cv-note').outerHTML = noteBox('cv-note', 'h4', t.thanks, shown?.product, [t.learn], [['ok', t.ok]], mode === 'client' ? v.language : 'en');
+        if (k === 'learn_more' || k === 'meet_advisor') {
+          screen.querySelector('#cv-note').outerHTML = noteBox('cv-note', 'h4', k === 'meet_advisor' ? 'Meet your advisor' : t.thanks, shown?.product, [k === 'meet_advisor' ? CV_T.en.meet : t.learn], [['ok', t.ok]], mode === 'client' ? v.language : 'en');
           screen.querySelector('#cv-note .cv-b').focus(); return;
         }
         await clientView(id);
@@ -916,7 +918,7 @@ function offerPanel(o, { page = false } = {}) {
   }
   const a = o.approval;
   const last = a.events[0];
-  const note = o.note ? `<div class="offer-note"><small class="muted">What the client would see in the app${o.note.language === 'es' ? ' (Spanish)' : ''} · second check ${esc(o.note.second_check)}</small><p>${esc(o.note.text).replace(/\n/g, '<br>')}</p><p class="muted">Buttons: ${o.note.buttons.map(esc).join(' · ')}</p>${o.note.text_en ? `<details class="offer-en"><summary>English version (the same approved sentences)</summary><p>${esc(o.note.text_en).replace(/\n/g, '<br>')}</p></details>` : ''}</div>` : '';
+  const note = o.note ? `<div class="offer-note"><small class="muted">What the client would see in the app${o.note.language === 'es' ? ' (Spanish)' : ''} · second check ${esc(o.note.second_check)}</small>${o.note.wording === 'northgate' && o.note.language === 'en' ? `<p><b>${esc(o.note.title)}</b></p>` : ''}<p>${esc(o.note.text).replace(/\n/g, '<br>')}</p><p class="muted">Buttons: ${o.note.buttons.map(esc).join(' · ')}</p>${o.note.text_en ? `<details class="offer-en"><summary>${o.note.wording === 'northgate' ? 'English version (NorthGate wording, shown by default in the demo)' : 'English version (the same approved sentences)'}</summary><p>${esc(o.note.text_en).replace(/\n/g, '<br>')}</p></details>` : ''}${o.note.wording === 'northgate' ? `<details class="offer-en"><summary>NorthGate wording of 16 Dec · the plan's original note</summary><p class="muted">The English text above is NorthGate's own wording, with this client's name and share counts filled in. It differs from the plan's note file (in_app_notes.csv), and the second check ran on the original below.</p><p>${esc(o.note.plan_text).replace(/\n/g, '<br>')}</p></details>` : ''}</div>` : '';
   const waiting = o.approver === 'advisor' ? 'the licensed advisor' : `${o.rm_name}, the RM`;
   const actions = o.can_decide
     ? `<div class="row offer-act" data-mt="10"><button class="btn btn-primary" type="button" data-offer="approve"${a.status === 'approved' ? ' disabled' : ''}>${a.status === 'approved' ? 'Approved' : 'Approve'}</button><button class="btn" type="button" data-offer="reject">${a.status === 'rejected' ? 'Reject again with a new reason' : 'Reject'}</button></div>`
@@ -1086,12 +1088,12 @@ async function admin() {
       <p class="muted" data-my="10">Values live in server environment variables and are never shown here. The monthly run stays inside n8n; this site only sends signed-in decisions.</p>
       <button class="btn btn-primary" type="button" id="test">Test connection</button> <span id="test-out" class="muted"></span>
     </section>
-    <section class="panel" data-rise><h2>Assistant models <small>one server-side key per provider</small></h2>
+    <section class="panel" data-rise><h2>Assistant models <small><a href="#ai">Manage keys in AI connections</a></small></h2>
       <table class="compare"><thead><tr><th>Provider</th><th>Model</th><th>Key</th><th class="num">$ / 1M in</th><th class="num">$ / 1M out</th></tr></thead><tbody>
-        ${as.providers.map((p) => `<tr><td><b>${esc(p.label)}</b><br><span class="muted">${esc(p.vendor)}</span></td><td>${esc(p.model)}${as.default === p.id ? ' <span class="pill live">default</span>' : ''}</td><td>${yes(p.available)}</td><td class="num">${p.price ? p.price.input.toFixed(2) : '—'}</td><td class="num">${p.price ? p.price.output.toFixed(2) : '—'}</td></tr>`).join('')}
+        ${as.providers.map((p) => `<tr><td><b>${esc(p.label)}</b><br><span class="muted">${esc(p.vendor)}</span></td><td>${esc(p.model)}${as.default === p.id ? ' <span class="pill live">default</span>' : ''}</td><td>${p.source === 'firm' ? '<span class="pill live">Firm key</span>' : p.source === 'default' ? '<span class="pill ok">Default key</span>' : yes(false)}</td><td class="num">${p.price ? p.price.input.toFixed(2) : '—'}</td><td class="num">${p.price ? p.price.output.toFixed(2) : '—'}</td></tr>`).join('')}
         <tr><td><b>Local responder</b><br><span class="muted">no AI</span></td><td>rules over the same data</td><td><span class="pill">none needed</span></td><td class="num">0</td><td class="num">0</td></tr>
       </tbody></table>
-      <p class="muted" data-mt="10">Every engine sees only the data block the server scopes to the signed-in manager. None can send, approve, edit or escalate. Change a model with CLAUDE_MODEL, OPENAI_MODEL or GEMINI_MODEL in .env.</p>
+      <p class="muted" data-mt="10">Every engine sees only the data block the server scopes to the signed-in manager. None can send, approve, edit or escalate. A firm key and its model are set on the AI connections page; the default keys and models come from the server environment.</p>
       <h3 data-mt="16">Spending today</h3>
       <div class="meter ${spentPct > 80 ? 'hot' : ''}"><i data-w="${spentPct}"></i></div>
       <p class="muted">$${as.spent_today_usd.toFixed(4)} of $${as.budget.daily_usd.toFixed(2)} daily limit${spentPct > 80 ? ' · <b>alert: above 80%</b>' : ''}. At the limit, answers switch to the local responder. Each manager may send ${as.budget.per_user_daily_messages} AI messages a day.</p>
@@ -1132,6 +1134,94 @@ async function admin() {
         out.textContent = `Ran at ${fmtTime(r.ran_at)}.`;
       } catch (err) { out.textContent = err.message; }
       e.target.disabled = false;
+    });
+  });
+}
+
+// ---------------- AI connections (admin only): the firm's own provider keys ----------------
+// The key is typed here once and sent to the server, which encrypts it. It never comes back: the page only ever
+// receives the last 4 characters. Everything below is drawn from /api/admin/ai-connections.
+let AI_PICK = 'claude';
+async function aiConnections(state) {
+  const a = state || await api('/api/admin/ai-connections');
+  const P = a.providers;
+  const cur = P.find((p) => p.id === AI_PICK) || P[0];
+  const when = (ts) => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const inUse = (p) => (p.in_use === 'firm' ? `<span class="pill live">Firm key ••••${esc(p.connection.last4)}</span>` : p.in_use === 'default' ? '<span class="pill ok">Default key</span>' : '<span class="pill">No key · local responder</span>');
+  const health = (c) => (!c ? '' : c.status === 'failing' ? `<p class="ai-warn" role="alert"><b>The firm's key failed</b> (${esc(c.failed_code)}, ${esc(when(c.failed_at))}). ${'Answers fall back to the default key until it works again.'}</p>`
+    : c.status === 'unreadable' ? '<p class="ai-warn" role="alert"><b>This saved key cannot be read.</b> The encryption secret on the server changed. Paste the key again.</p>'
+    : c.status === 'ok' ? `<p class="ai-okline">Last worked ${esc(when(c.ok_at))}.</p>` : '<p class="ai-okline">Saved, not tested yet.</p>');
+  const row = (p) => `<li class="ai-row${p.connection?.status === 'failing' || p.connection?.status === 'unreadable' ? ' bad' : ''}">
+      <span class="ai-logo ai-${p.id}" aria-hidden="true">${esc(p.label[0])}</span>
+      <div class="ai-what"><b>${esc(p.label)} <small>${esc(p.vendor)}</small></b>
+        <span class="ai-model">${esc(p.connection?.model || p.default_model)}${a.default_engine === p.id ? ' <span class="pill dark">Auto uses this</span>' : ''}</span>
+        ${p.connection ? `<span class="muted">Saved by ${esc(p.connection.updated_by)} · ${esc(when(p.connection.updated_at))}</span>` : `<span class="muted">${p.default_key_set ? 'No firm key saved. The default key answers.' : 'No key at all yet.'}</span>`}
+        ${health(p.connection)}</div>
+      <div class="ai-acts">${inUse(p)}${p.connection ? `<div class="row"><button class="btn" type="button" data-ai-test="${p.id}">Test</button><button class="btn btn-stop" type="button" data-ai-remove="${p.id}">Remove</button></div>` : `<button class="btn" type="button" data-ai-pick="${p.id}">Add a key</button>`}</div></li>`;
+  const html = `<div class="topline" data-rise><div><h1>AI connections</h1><p>Plug in the firm's own Claude, ChatGPT or Gemini account. No code change, and the key is never shown again.</p></div><div class="admin-art"><img src="/assets/art/key-vault.webp" alt="" width="96" height="96"><img src="/assets/art/ai-routing.webp" alt="" width="96" height="96"></div></div>
+  ${a.saving_ready ? '' : '<div class="ai-warn" data-rise role="status"><b>Saving is off on this server.</b> Set AI_KEYS_SECRET (16 characters or more) in the server environment, then restart. You can still test a key below.</div>'}
+  <div class="grid ai-grid">
+    <section class="panel ai-form" data-rise><h2>Connect a provider <small>step by step</small></h2>
+      <form id="ai-form" novalidate autocomplete="off">
+        <fieldset class="ai-pick"><legend>1 · Provider</legend>
+          ${P.map((p) => `<label class="ai-card"><input type="radio" name="provider" value="${p.id}"${p.id === cur.id ? ' checked' : ''}><span class="ai-logo ai-${p.id}" aria-hidden="true">${esc(p.label[0])}</span><span><b>${esc(p.label)}</b><small>${esc(p.vendor)}</small></span></label>`).join('')}
+        </fieldset>
+        <div class="field"><label for="ai-key">2 · API key</label>
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" maxlength="400" placeholder="${cur.connection ? `Saved key ends in ${esc(cur.connection.last4)}. Paste a new one to replace it` : 'Paste the key from the provider'}">
+          <small>Encrypted on the server as soon as it arrives. After saving, only the last 4 characters are ever shown.</small></div>
+        <div class="field"><label for="ai-model">3 · Model</label>
+          <select id="ai-model">${cur.models.map((m) => `<option${m === (cur.connection?.model || cur.default_model) ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+        <div class="ai-go"><button class="btn" type="button" id="ai-test">Test connection</button><button class="btn btn-primary" type="submit"${a.saving_ready ? '' : ' disabled'}>${cur.connection ? 'Save changes' : 'Save key'}</button></div>
+        <p class="ai-out muted" id="ai-out" role="status">Test connection sends one tiny real question to the provider, so it costs a fraction of a cent on that key.</p>
+      </form>
+    </section>
+    <section class="panel" data-rise><h2>Connections <small>which key answers for each provider</small></h2>
+      <ul class="ai-list">${P.map(row).join('')}</ul>
+      <div class="recommend"><p><b>If the firm's key fails,</b> the default key from the server environment answers instead, and the person asking sees a warning. With no key at all, the local responder answers from the same data.</p></div>
+    </section>
+  </div>
+  <section class="panel ai-facts" data-rise><h2>How keys are kept <small>the same rules for every provider</small></h2>
+    <ul><li><b>Encrypted at rest</b><span>AES-256-GCM. The secret that unlocks them lives only in the server environment.</span></li>
+    <li><b>Last 4 only</b><span>The full key never returns to a browser, the logs or an AI model.</span></li>
+    <li><b>Admin only</b><span>Relationship managers, advisors, the auditor, the grader and clients are refused by the server.</span></li>
+    <li><b>Every change logged</b><span>Who added, changed, tested or removed a key, and when. Never the key.</span></li></ul>
+  </section>`;
+  paint(html, () => {
+    const out = view.querySelector('#ai-out'), form = view.querySelector('#ai-form'), key = view.querySelector('#ai-key');
+    const say = (msg, cls = '') => { out.textContent = msg; out.className = `ai-out ${cls || 'muted'}`; };
+    const body = () => ({ provider: form.provider.value, key: key.value.trim(), model: view.querySelector('#ai-model').value });
+    const redraw = (r, msg, cls) => aiConnections(r).then(() => { const o = view.querySelector('#ai-out'); if (o && msg) { o.textContent = msg; o.className = `ai-out ${cls}`; } });
+    form.addEventListener('change', (e) => { if (e.target.name === 'provider') { AI_PICK = e.target.value; aiConnections(a); } });
+    view.querySelector('#ai-test').addEventListener('click', async (e) => {
+      const b = body();
+      if (!b.key && !P.find((p) => p.id === b.provider).connection) { say('Paste a key first.', 'bad'); key.focus(); return; }
+      e.target.disabled = true; say('Asking the provider…');
+      try { const r = await post('/api/admin/ai-connections/test', b); say(r.message, r.ok ? 'good' : 'bad'); }
+      catch (x) { say(x.message, 'bad'); }
+      e.target.disabled = false;
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const b = body();
+      if (!b.key && !P.find((p) => p.id === b.provider).connection) { say('Paste a key first.', 'bad'); key.focus(); return; }
+      try { const r = await post('/api/admin/ai-connections', b); key.value = ''; toast(r.message); await redraw(r, r.message, 'good'); }
+      catch (x) { say(x.message, 'bad'); }
+    });
+    view.querySelector('.ai-list').addEventListener('click', async (e) => {
+      const pick = e.target.closest('[data-ai-pick]'), test = e.target.closest('[data-ai-test]'), rm = e.target.closest('[data-ai-remove]');
+      if (pick) { AI_PICK = pick.dataset.aiPick; await aiConnections(a); view.querySelector('#ai-key')?.focus(); return; }
+      if (test) {
+        test.disabled = true; test.textContent = 'Testing…';
+        try { const r = await post('/api/admin/ai-connections/test', { provider: test.dataset.aiTest }); await redraw(r, r.message, r.ok ? 'good' : 'bad'); toast(r.message); }
+        catch (x) { toast(x.message); test.disabled = false; test.textContent = 'Test'; }
+        return;
+      }
+      if (rm) {
+        // Two clicks, so a key is not removed by a slip.
+        if (!rm.dataset.sure) { rm.dataset.sure = '1'; rm.textContent = 'Really remove?'; setTimeout(() => { if (rm.isConnected) { delete rm.dataset.sure; rm.textContent = 'Remove'; } }, 4000); return; }
+        try { const r = await api('/api/admin/ai-connections/' + rm.dataset.aiRemove, { method: 'DELETE' }); toast(r.message); await redraw(r, r.message, 'good'); }
+        catch (x) { toast(x.message); }
+      }
     });
   });
 }

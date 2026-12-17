@@ -3,7 +3,8 @@
 // provider; the assistant answers with the local responder over the same scoped data.
 // Run: node tests/run.mjs
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,23 +19,26 @@ function start(port, extraEnv = {}) {
   const varDir = mkdtempSync(path.join(tmpdir(), 'northgate-test-'));
   const child = spawn(process.execPath, ['server/server.mjs'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NORTHGATE_VAR: varDir, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', N8N_BASE_URL: '', N8N_API_KEY: '', N8N_DECISION_WEBHOOK_URL: '', N8N_WORKLIST_TABLE_ID: '', MFA_EMAIL: '', N8N_NOTIFY_WEBHOOK_URL: '', ...extraEnv },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NORTHGATE_VAR: varDir, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', N8N_BASE_URL: '', N8N_API_KEY: '', N8N_DECISION_WEBHOOK_URL: '', N8N_WORKLIST_TABLE_ID: '', MFA_EMAIL: '', N8N_NOTIFY_WEBHOOK_URL: '', GRADER_PASSCODE: '', AI_KEYS_SECRET: '', AI_KEYS_DIR: '', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const codes = new Map();
+  const out = []; // everything the server printed, so tests can prove no secret reaches the log
   let ready;
   const up = new Promise((r) => (ready = r));
   child.stdout.on('data', (d) => {
     const t = String(d);
+    out.push(t);
     for (const m of t.matchAll(/one-time code for ([\w.]+): (\d{6})/g)) codes.set(m[1], m[2]);
     if (t.includes('NorthGate running')) ready();
   });
-  child.stderr.on('data', (d) => process.stderr.write(d));
+  child.stderr.on('data', (d) => { out.push(String(d)); process.stderr.write(d); });
   const base = `http://127.0.0.1:${port}`;
-  return { child, codes, base, up, varDir };
+  return { child, codes, base, up, varDir, out };
 }
-async function req(srv, method, p, { body, cookie, header = true } = {}) {
+async function req(srv, method, p, { body, cookie, header = true, from = null } = {}) {
   const headers = { 'content-type': 'application/json' };
+  if (from) headers['x-forwarded-for'] = from; // a pretend visitor address, for servers started with TRUST_PROXY
   if (header) headers['x-requested-with'] = 'northgate';
   if (cookie) headers.cookie = cookie;
   const r = await fetch(srv.base + p, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' });
@@ -544,7 +548,7 @@ await test('P11', 'The in-app note shows only when all six checks pass', 'Caleb 
   must(caleb.json.show === true && caleb.json.note.language === 'en' && /^Before you continue/.test(caleb.json.note.text) && caleb.json.note.buttons.join() === 'Continue transfer,Learn more', "Caleb's note did not show");
   // Luis (approved by Avery in P9): English by default for the demo, Spanish when asked.
   const tap = await app(pablo, 'C107820', 'open');
-  must(tap.status === 200 && tap.json.show === true && tap.json.note.language === 'en' && /Our records show 3086 RSU shares/.test(tap.json.note.text) && tap.json.note.buttons.length === 2, 'Luis did not get the English note');
+  must(tap.status === 200 && tap.json.show === true && tap.json.note.language === 'en' && /Most of what you hold with us, 3,086 RSU shares, is in/.test(tap.json.note.text) && tap.json.note.buttons.length === 2, 'Luis did not get the English note');
   const es = await app(pablo, 'C107820', 'open', { lang: 'client' });
   must(es.json.note.language === 'es' && /Antes de continuar/.test(es.json.note.text), 'Luis did not get the Spanish note on request');
   const phone = JSON.stringify([tap.json.note, es.json.note, caleb.json.note]);
@@ -610,7 +614,7 @@ await test('P12', 'The client signs in to the portal only', 'Vikram Cook (client
   must((await req(srv, 'POST', '/api/offers/C123457/decision', { cookie: advisor, body: { decision: 'approve' } })).status === 200, 'Avery could not approve Vikram');
   // Opening the Transfer page now shows the banner: the matched product, the note and two buttons. Nothing else.
   const tap = await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} });
-  must(tap.json.show === true && /^Before you continue/.test(tap.json.note.text) && /Concentrated stock planning/.test(tap.json.note.product) && Object.keys(tap.json).sort().join() === 'note,show' && Object.keys(tap.json.note).sort().join() === 'buttons,language,product,text', 'Vikram did not get just the banner');
+  must(tap.json.show === true && /^Before you go, Vikram/.test(tap.json.note.text) && tap.json.note.product === 'A private advisor, just for you' && Object.keys(tap.json).sort().join() === 'note,show' && Object.keys(tap.json.note).sort().join() === 'buttons,language,product,text', 'Vikram did not get just the banner');
   must(!/ev_usd|\$|https?:|www\./.test(JSON.stringify(tap.json)), 'the portal got figures or links');
   // Continue transfer on the banner hides offers for good; the Transfer button still submits.
   must((await req(srv, 'POST', '/api/portal/event', { cookie: vik, body: { event: 'continue' } })).status === 200, 'continue not recorded');
@@ -626,6 +630,213 @@ await test('P12', 'The client signs in to the portal only', 'Vikram Cook (client
   must((await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} })).json.show === true, 'banner missing after the demo restart');
   must((await req(srv, 'POST', '/api/portal/demo', { cookie: pablo, body: { reset: true } })).status === 403, 'a manager used the client demo restart');
   return '8 staff routes and the assistant 403; his accounts, dates and messages match his records with no staff fields; no banner before approval; Pamela 403, Avery approves; banner on page open with product, note and 2 buttons; Continue transfer hides it, Transfer still submits; Pamela sees his clicks; Restart demo clears only his own walkthrough';
+});
+
+// ---------------- Suggestion pt3 (16 Dec): grader sign-in, AI connections, the new Transfer note wording ----------------
+// A third server with the grader passcode and the key-encryption secret switched on. Both values below are throwaway
+// test values, not the real ones. "ChatGPT" points at a pretend provider inside this test, so nothing is paid for:
+// it accepts any key containing GOOD, refuses the rest with 401, and repeats the key it was given in its answer
+// (so the tests can prove the server removes it).
+const TEST_GRADER = '9753';
+const KEYS = { firmGood: 'sk-test-firm-GOOD-aaaaaaaaaaaaaaaa-Q7x2', firmBad: 'sk-test-firm-expired-bbbbbbbbbbbb-Zk81', fallback: 'sk-test-default-GOOD-cccccccccccc-Lm34' };
+const mockSeen = [];
+const mock = http.createServer((q, r) => {
+  const key = String(q.headers.authorization || '').replace(/^Bearer /, '');
+  mockSeen.push(key);
+  q.resume();
+  q.on('end', () => {
+    const ok = key.includes('GOOD');
+    r.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' });
+    r.end(JSON.stringify(ok ? { choices: [{ message: { content: `Pretend provider answer. I was called with ${key}.` }, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 6 } } : { error: { message: `bad key ${key}` } }));
+  });
+});
+await new Promise((r) => mock.listen(8102, '127.0.0.1', r));
+const gsrv = start(8100, { GRADER_PASSCODE: TEST_GRADER, AI_KEYS_SECRET: 'test-only-secret-for-key-encryption', TRUST_PROXY: 'true', OPENAI_BASE_URL: 'http://127.0.0.1:8102', OPENAI_API_KEY: KEYS.fallback });
+await gsrv.up;
+const graderStart = (passcode, from = '10.0.0.1', username = 'pablo.spencer') => req(gsrv, 'POST', '/api/auth/start', { body: { username, passcode }, from });
+const BANNER = 'Grader access: one-time code skipped for grading. Normal users must use MFA.';
+let grader = null;
+
+await test('G1', 'Grader sign-in skips the one-time code', 'The grader passcode opens a read-only auditor session named Grader with no one-time code, shows the banner text and is written to the audit log; the demo passcode still asks for the code; anything else says "Wrong passcode."; with GRADER_PASSCODE unset the path is off', async () => {
+  const off = await req(srv, 'POST', '/api/auth/start', { body: { username: 'pablo.spencer', passcode: TEST_GRADER } });
+  must(off.status === 401 && off.json.error === 'Wrong passcode.' && !off.setCookie, 'grader passcode worked on a server without GRADER_PASSCODE');
+  const bad = await graderStart('not-a-passcode');
+  must(bad.status === 401 && bad.json.error === 'Wrong passcode.', `wrong passcode said: ${bad.json?.error}`);
+  const g = await graderStart(TEST_GRADER);
+  must(g.status === 200 && g.setCookie && !g.json.challenge, 'grader passcode did not sign in at once');
+  must(g.json.user.name === 'Grader' && g.json.user.role === 'auditor' && g.json.user.grader === true, 'grader is not a read-only auditor named Grader');
+  must(!g.text.includes(TEST_GRADER), 'the response repeats the passcode');
+  grader = g.setCookie.split(';')[0];
+  const me = await req(gsrv, 'GET', '/api/me', { cookie: grader });
+  must(me.status === 200 && me.json.notice === BANNER, `banner text is: ${me.json?.notice}`);
+  const demo = await graderStart(config.demoPasscode);
+  must(demo.status === 200 && demo.json.challenge && !demo.setCookie, 'the demo passcode no longer asks for a one-time code');
+  must((await req(gsrv, 'GET', '/api/me', { cookie: await signIn(gsrv, 'rowan.ellis') })).json.notice === null, 'a normal auditor got the grader banner');
+  const log = (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).json.entries.filter((e) => e.action === 'Grader signed in');
+  must(log.length === 1 && log[0].actor === 'grader' && /One-time code skipped/.test(log[0].detail) && !JSON.stringify(log).includes(TEST_GRADER), 'grader sign-in missing from the audit log, or the passcode is in it');
+  return 'no GRADER_PASSCODE: 401; wrong passcode: "Wrong passcode."; grader passcode: signed in as Grader (auditor) without a code, banner text exact, 1 audit entry; demo passcode still sends a code';
+});
+
+await test('G2', 'The grader cannot approve, send or change anything', 'Every changing request is refused by the server (403) for the grader and for the auditor; reading still works; admin pages stay closed', async () => {
+  const changes = [
+    ['POST', '/api/drafts/C114296/approve', { read_confirmed: true }], ['POST', '/api/drafts/C114296/edit', { body: 'x' }], ['POST', '/api/drafts/C114296/reject', { reason: 'x' }],
+    ['POST', '/api/drafts/C114296/escalate', { reason: 'x' }], ['POST', '/api/drafts/C114296/undo', {}], ['POST', '/api/drafts/C114296/confirm-wording', { note: 'x' }], ['POST', '/api/drafts/C114296/log-call', { note: 'x' }],
+    ['POST', '/api/offers/C123457/decision', { decision: 'approve' }], ['POST', '/api/offers/C123457/decision', { decision: 'reject', reason: 'x' }],
+    ['POST', '/api/clients/C114296/note', { text: 'x' }], ['POST', '/api/clients/C114296/followup', { date: '2027-01-05' }], ['POST', '/api/clients/C114296/followup-done', {}],
+    ['POST', '/api/clients/C114296/call', { outcome: 'staying' }], ['POST', '/api/clients/C114296/contact-ok', { note: 'x' }],
+    ['POST', '/api/client-app/C123457/open', {}], ['POST', '/api/client-app/C123457/event', { event: 'continue' }], ['POST', '/api/client-app/C123457/demo', { reset: true }],
+    ['POST', '/api/referrals/C104355/outcome', { outcome: 'contacted' }], ['POST', '/api/referrals/C104355/note', { text: 'x' }],
+    ['POST', '/api/portal/event', { event: 'submit' }], ['POST', '/api/portal/demo', { reset: true }],
+    ['POST', '/api/n8n/sync', {}], ['POST', '/api/calendar/link', {}], ['POST', '/api/reminders/email', {}],
+    ['POST', '/api/admin/integrations/n8n/test', {}], ['POST', '/api/admin/assistant/compare', {}],
+    ['POST', '/api/admin/ai-connections', { provider: 'openai', key: KEYS.firmGood, model: 'gpt-5.4-mini' }], ['POST', '/api/admin/ai-connections/test', { provider: 'openai' }], ['DELETE', '/api/admin/ai-connections/openai', null],
+  ];
+  const rowan = await signIn(gsrv, 'rowan.ellis');
+  for (const [who, cookie] of [['grader', grader], ['auditor', rowan]]) {
+    for (const [m, p, body] of changes) {
+      const r = await req(gsrv, m, p, { cookie, body: body || undefined });
+      must(r.status === 403, `${who}: ${m} ${p} gave ${r.status}`);
+    }
+  }
+  const before = (await req(gsrv, 'GET', '/api/offers/C123457', { cookie: grader })).json.approval.status;
+  must(before === 'pending', `an offer changed state: ${before}`);
+  const rows = (await req(gsrv, 'GET', '/api/clients', { cookie: grader })).json.rows;
+  must(rows.length > 500 && (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).status === 200 && (await req(gsrv, 'GET', '/api/report', { cookie: grader })).status === 200, 'the grader cannot read the pages');
+  for (const p of ['/api/admin/integrations', '/api/admin/ai-connections', '/api/portal']) must((await req(gsrv, 'GET', p, { cookie: grader })).status === 403, `grader opened ${p}`);
+  return `${changes.length} changing requests × grader and auditor: all 403; offer still pending; ${rows.length} client rows, audit log and report readable; admin and client pages 403`;
+});
+
+await test('G3', 'Five wrong tries lock the grader sign-in for 15 minutes', 'After 5 wrong passcodes from one address, the grader passcode is refused from that address (429); the demo passcode still works there; another address is not locked', async () => {
+  const ip = '10.0.0.77';
+  for (let i = 1; i <= 5; i++) { const r = await graderStart(`guess-${i}`, ip); must(r.status === 401 && r.json.error === 'Wrong passcode.', `wrong try ${i} gave ${r.status}`); }
+  const locked = await graderStart(TEST_GRADER, ip);
+  must(locked.status === 429 && /15 minutes/.test(locked.json.error) && !locked.setCookie, `the grader passcode after 5 wrong tries gave ${locked.status}`);
+  must((await graderStart('guess-6', ip)).status === 429, 'a sixth guess was not answered with the lock');
+  const demo = await graderStart(config.demoPasscode, ip);
+  must(demo.status === 200 && demo.json.challenge, 'the lock also blocked the normal demo sign-in');
+  const other = await graderStart(TEST_GRADER, '10.0.0.78');
+  must(other.status === 200 && other.json.user.name === 'Grader', 'a different address was locked too');
+  for (let i = 1; i <= 4; i++) await graderStart(`guess-${i}`, '10.0.0.79');
+  must((await graderStart(TEST_GRADER, '10.0.0.79')).status === 200, 'four wrong tries already locked the grader out');
+  return '5 wrong tries: "Wrong passcode." each; then grader passcode 429 (15 minutes) and further guesses 429; demo passcode still gets its code; another address signs in; 4 wrong tries do not lock';
+});
+
+const gAdmin = await signIn(gsrv, 'casey.morgan');
+const gPablo = await signIn(gsrv, 'pablo.spencer');
+const aiGet = (cookie, s = gsrv) => req(s, 'GET', '/api/admin/ai-connections', { cookie });
+const aiSave = (cookie, body, s = gsrv) => req(s, 'POST', '/api/admin/ai-connections', { cookie, body });
+const allKeys = Object.values(KEYS);
+const carriesKey = (text) => allKeys.some((k) => String(text).includes(k));
+
+await test('B1', 'AI connections are admin only', 'Only the admin can read, save, test or remove a connection; managers, the advisor, the auditor, the grader and the client get 403, signed-out visitors 401', async () => {
+  const others = { manager: gPablo, advisor: await signIn(gsrv, 'avery.brooks'), auditor: await signIn(gsrv, 'rowan.ellis'), grader, client: await signIn(gsrv, 'vikram.cook') };
+  for (const [who, cookie] of Object.entries(others)) {
+    must((await aiGet(cookie)).status === 403, `${who} read AI connections`);
+    must((await aiSave(cookie, { provider: 'openai', key: KEYS.firmGood, model: 'gpt-5.4-mini' })).status === 403, `${who} saved a key`);
+    must((await req(gsrv, 'POST', '/api/admin/ai-connections/test', { cookie, body: { provider: 'openai', key: KEYS.firmGood } })).status === 403, `${who} tested a key`);
+    must((await req(gsrv, 'DELETE', '/api/admin/ai-connections/openai', { cookie })).status === 403, `${who} removed a key`);
+  }
+  must((await aiGet(null)).status === 401, 'signed-out visitor was not refused');
+  const a = await aiGet(gAdmin);
+  must(a.status === 200 && a.json.saving_ready === true && a.json.providers.map((p) => p.label).join() === 'Claude,ChatGPT,Gemini' && a.json.providers.every((p) => p.connection === null && p.models.length > 0), 'admin view is wrong');
+  must(mockSeen.length === 0, 'a refused request still reached the provider');
+  return '5 other roles: read, save, test and remove all 403; signed out 401; admin sees Claude, ChatGPT, Gemini with model lists; the provider was never called';
+});
+
+await test('B2', 'Keys are encrypted and only the last 4 characters come back', 'Saving returns and later shows only the last 4 characters; the key is not in any response, the saved file, the audit log or the server output; bad input is refused; without AI_KEYS_SECRET saving is off', async () => {
+  must((await aiSave(gAdmin, { provider: 'openai', key: 'short', model: 'gpt-5.4-mini' })).status === 400, 'a short key was accepted');
+  must((await aiSave(gAdmin, { provider: 'openai', key: KEYS.firmBad, model: 'made-up-model' })).status === 400, 'an unknown model was accepted');
+  must((await aiSave(gAdmin, { provider: 'nobody', key: KEYS.firmBad, model: 'x' })).status === 400, 'an unknown provider was accepted');
+  must((await aiSave(gAdmin, { provider: 'openai', model: 'gpt-5.4-mini' })).status === 400, 'saving with no key was accepted');
+  must((await aiSave(admin, { provider: 'openai', key: KEYS.firmBad, model: 'gpt-5.4-mini' }, srv)).status === 503, 'a key was saved on a server with no AI_KEYS_SECRET');
+  const saved = await aiSave(gAdmin, { provider: 'openai', key: KEYS.firmBad, model: 'gpt-5.4-mini' });
+  const c = saved.json.providers.find((p) => p.id === 'openai');
+  must(saved.status === 200 && c.connection.last4 === KEYS.firmBad.slice(-4) && c.connection.updated_by === 'Casey Morgan' && c.in_use === 'firm', 'save did not return the masked connection');
+  const texts = [saved.text, (await aiGet(gAdmin)).text, (await req(gsrv, 'GET', '/api/admin/integrations', { cookie: gAdmin })).text, (await req(gsrv, 'GET', '/api/me', { cookie: gPablo })).text, (await req(gsrv, 'GET', '/api/audit', { cookie: gAdmin })).text, (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).text];
+  must(!texts.some(carriesKey), 'a response carries a key');
+  const files = readdirSync(gsrv.varDir).map((f) => [f, readFileSync(path.join(gsrv.varDir, f), 'utf8')]);
+  must(files.some(([f]) => f === 'ai_connections.json') && !files.some(([, t]) => carriesKey(t)), 'the key is readable in a saved file');
+  const stored = JSON.parse(files.find(([f]) => f === 'ai_connections.json')[1]).connections.openai;
+  must(stored.ct && stored.iv && stored.tag && !('key' in stored), 'the saved record is not an encrypted one');
+  must(!gsrv.out.some(carriesKey), 'the server output carries a key');
+  const log = (await req(gsrv, 'GET', '/api/audit', { cookie: gAdmin })).json.entries.find((e) => e.action === 'AI connection added');
+  must(log && log.actor === 'casey.morgan' && /ChatGPT · gpt-5\.4-mini/.test(log.detail) && log.ts && !log.detail.includes(KEYS.firmBad.slice(-4)), 'the audit entry is missing, or carries part of the key');
+  return 'short key, unknown model, unknown provider, missing key: 400; no AI_KEYS_SECRET: 503; saved: last 4 only in 6 responses, AES-GCM record on disk with no readable key, nothing in the server output; audit entry names who, provider and model only';
+});
+
+await test('B3', 'Test connection', 'A typed key is tested against the provider before saving: a working key reports success, a refused key reports the reason; the saved key can be tested too; each test is logged without the key', async () => {
+  const t = (body) => req(gsrv, 'POST', '/api/admin/ai-connections/test', { cookie: gAdmin, body });
+  const n0 = mockSeen.length;
+  const good = await t({ provider: 'openai', key: KEYS.firmGood, model: 'gpt-5.4-mini' });
+  must(good.status === 200 && good.json.ok === true && /ChatGPT answered/.test(good.json.message) && mockSeen.at(-1) === KEYS.firmGood, 'a working key did not pass the test');
+  const bad = await t({ provider: 'openai', key: 'sk-test-typed-wrong-dddddddddddd', model: 'gpt-5.4-mini' });
+  must(bad.status === 200 && bad.json.ok === false && /refused the key \(HTTP 401\)/.test(bad.json.message), `a refused key reported: ${bad.json?.message}`);
+  const savedKey = await t({ provider: 'openai' });
+  must(savedKey.json.ok === false && mockSeen.at(-1) === KEYS.firmBad && savedKey.json.providers.find((p) => p.id === 'openai').connection.status === 'failing', 'testing the saved (expired) key did not mark it as failing');
+  must((await t({ provider: 'gemini' })).json.ok === false && mockSeen.length === n0 + 3, 'a provider with no key was called');
+  must(![good.text, bad.text, savedKey.text].some((x) => carriesKey(x) || x.includes('sk-test-typed-wrong')), 'a test response repeats a key (the provider error text must not be passed on)');
+  const logs = (await req(gsrv, 'GET', '/api/audit', { cookie: gAdmin })).json.entries.filter((e) => e.action === 'Tested AI connection');
+  must(logs.length === 4 && logs.some((e) => /typed key · ok/.test(e.detail)) && logs.some((e) => /saved key · failed \(HTTP 401\)/.test(e.detail)), 'tests missing from the audit log');
+  return 'typed working key: ok; typed wrong key: "refused the key (HTTP 401)"; saved expired key: fails and is marked failing; no key: nothing sent; 4 tests logged, no key in any response';
+});
+
+await test('B4', "If the firm's key fails, the default key answers with a warning", "With an expired firm key the question is answered by the default key and the person asking sees a warning; with a working firm key there is no warning; after removing it the default key answers again; add, change and remove are logged with who and when; no answer ever contains a key", async () => {
+  const askG = async () => (await req(gsrv, 'POST', '/api/assistant', { cookie: gPablo, body: { message: 'Which drafts are waiting for my review?', engine: 'openai' } })).json;
+  const a1 = await askG();
+  must(a1.engine === 'openai' && mockSeen.slice(-2).join() === [KEYS.firmBad, KEYS.fallback].join(), `expired firm key: engine ${a1.engine}, keys tried ${mockSeen.slice(-2).length}`);
+  must(a1.notices.some((n) => /firm's ChatGPT key did not work \(HTTP 401\), so the default key answered/.test(n)), 'no warning after the fallback');
+  must(!carriesKey(a1.answer) && /\[removed\]/.test(a1.answer), 'the answer repeats a key');
+  must((await aiGet(gAdmin)).json.providers.find((p) => p.id === 'openai').connection.status === 'failing', 'the admin page does not show the failing key');
+  const ch = await aiSave(gAdmin, { provider: 'openai', key: KEYS.firmGood, model: 'gpt-5.4-nano' });
+  must(ch.status === 200 && ch.json.providers.find((p) => p.id === 'openai').connection.last4 === KEYS.firmGood.slice(-4), 'the key was not replaced');
+  const a2 = await askG();
+  must(a2.engine === 'openai' && a2.model === 'gpt-5.4-nano' && mockSeen.at(-1) === KEYS.firmGood && !a2.notices.some((n) => /firm's/.test(n)) && !carriesKey(a2.answer), 'the working firm key was not used on its own model');
+  must((await aiGet(gAdmin)).json.providers.find((p) => p.id === 'openai').connection.status === 'ok', 'the working key is not marked ok');
+  must((await aiSave(gAdmin, { provider: 'openai', model: 'gpt-5.4-mini' })).status === 200, 'changing only the model needed the key again');
+  const rm = await req(gsrv, 'DELETE', '/api/admin/ai-connections/openai', { cookie: gAdmin });
+  must(rm.status === 200 && rm.json.providers.find((p) => p.id === 'openai').in_use === 'default' && (await req(gsrv, 'DELETE', '/api/admin/ai-connections/openai', { cookie: gAdmin })).status === 404, 'remove did not fall back to the default key');
+  const a3 = await askG();
+  must(a3.engine === 'openai' && mockSeen.at(-1) === KEYS.fallback && !a3.notices.some((n) => /firm's/.test(n)), 'the default key did not answer after removal');
+  const audit = await req(gsrv, 'GET', '/api/audit', { cookie: gAdmin });
+  const acts = audit.json.entries.filter((e) => /^AI connection/.test(e.action));
+  must(['AI connection added', 'AI connection changed', 'AI connection removed'].every((x) => acts.some((e) => e.action === x && e.actor === 'casey.morgan' && e.ts)) && acts.some((e) => /key replaced/.test(e.detail)) && acts.some((e) => /model changed, same key/.test(e.detail)), 'add, change or remove missing from the audit log');
+  must(!carriesKey(audit.text) && !gsrv.out.some(carriesKey) && !readdirSync(gsrv.varDir).some((f) => carriesKey(readFileSync(path.join(gsrv.varDir, f), 'utf8'))), 'a key reached the log, the server output or a file');
+  return 'expired firm key: default key answered with a warning, key marked failing; working firm key: used with its own model, no warning; model changed without retyping the key; removed: default key answers; added, changed (twice) and removed are in the audit log under casey.morgan; no key in answers, log, output or files';
+});
+
+await test('C1', 'The Transfer note uses the new wording with the client\'s own numbers', "Vikram's banner reads word for word as written on 16 Dec, with his first name and share counts with commas; a client with RSUs only sees no ESPP figure; other offers keep the plan's note; the six checks are the same six; Messages stay view-only", async () => {
+  const { composeNote } = await import(path.join(ROOT, 'server/note_wording.mjs'));
+  const D = 'This message is for education only and is not financial, tax or legal advice.';
+  const want = ['Before you go, Vikram', "Most of what you hold with us, 2,421 RSU shares and 1,212 ESPP shares, is in one company's stock.", "We'd like to offer you a private Northgate advisor who can build a plan with you to diversify in stages, at your pace.", 'The choice is yours. This note does not change or delay your transfer.', D].join('\n');
+  const vik = await signIn(srv, 'vikram.cook');
+  const tap = await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} });
+  must(tap.json.show === true && tap.json.note.text === want, `Vikram's note reads:\n${tap.json.note?.text}`);
+  must(tap.json.note.product === 'A private advisor, just for you' && tap.json.note.buttons.join('|') === 'Continue transfer|Meet my advisor' && tap.json.note.language === 'en', 'title or buttons are wrong');
+  // Only the share types held, with thousands separators, never a zero.
+  const only = (o) => composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: 'Ana', ...o }, D)?.text.split('\n')[1];
+  must(only({ rsu: 12345, espp: 0 }) === "Most of what you hold with us, 12,345 RSU shares, is in one company's stock.", 'RSU-only sentence is wrong');
+  must(only({ rsu: 0, espp: 596 }) === "Most of what you hold with us, 596 ESPP shares, is in one company's stock.", 'ESPP-only sentence is wrong');
+  must(composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: 'Ana', rsu: 0, espp: 0 }, D) === null && composeNote('NG_BROKERAGE', { first_name: 'Ana', rsu: 5 }, D) === null && composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: '', rsu: 5 }, D) === null, 'a note was written with no shares, no name or for another product');
+  const luis = await req(srv, 'POST', '/api/client-app/C107820/open', { cookie: pablo, body: {} });
+  must(/^Before you go, Luis\nMost of what you hold with us, 3,086 RSU shares, is in one company's stock\./.test(luis.json.note.text) && !/ESPP|\b0 /.test(luis.json.note.text), `the RSU-only client reads: ${luis.json.note?.text.split('\n')[1]}`);
+  must(luis.json.checks.map((x) => x.key).join() === 'offer,approved,second_check,not_escalated,not_holdout,not_continued', 'the six checks changed');
+  const caleb = await req(srv, 'GET', '/api/offers/C112988', { cookie: auditor });
+  must(/^Before you continue/.test(caleb.json.note.text) && caleb.json.note.wording === 'plan' && caleb.json.note.buttons[1] === 'Learn more', "another product's note changed");
+  // The approver reads the same words the client will see, with the plan's original beside them.
+  const seen = (await req(srv, 'GET', '/api/offers/C123457', { cookie: advisor })).json.note;
+  must(seen.text === want && seen.wording === 'northgate' && /^Before you continue\nOur records show 2421 RSU shares/.test(seen.plan_text) && seen.second_check === 'PASS', 'the approver does not see the new wording next to the original');
+  // Meet my advisor: recorded, closes the note, never touches the transfer. Messages stay view-only.
+  must((await req(srv, 'POST', '/api/portal/event', { cookie: vik, body: { event: 'meet_advisor' } })).json.view.continued === false, 'Meet my advisor changed the transfer');
+  must((await req(srv, 'POST', '/api/portal/open', { cookie: vik, body: {} })).json.show === false, 'the note came back after Meet my advisor');
+  must((await req(srv, 'POST', '/api/portal/event', { cookie: vik, body: { event: 'submit' } })).json.view.continued === true, 'Transfer did not submit after Meet my advisor');
+  const rm = (await req(srv, 'GET', '/api/portal/messages', { cookie: vik })).json.rm;
+  must(rm.name === 'Pamela Montgomery' && rm.phone, 'the RM contact the button leads to is missing');
+  must((await req(srv, 'POST', '/api/portal/messages', { cookie: vik, body: { text: 'hello' } })).status === 405, 'Messages became writable');
+  const log = (await req(srv, 'GET', '/api/audit?client=C123457', { cookie: auditor })).json.entries.map((e) => e.action);
+  must(log.includes('Client app: tapped Meet my advisor'), 'Meet my advisor is not in the audit log');
+  await req(srv, 'POST', '/api/portal/demo', { cookie: vik, body: { reset: true } });
+  await req(srv, 'POST', '/api/client-app/C107820/demo', { cookie: pablo, body: { reset: true } });
+  return "Vikram: exact wording with 2,421 RSU and 1,212 ESPP shares, title and both buttons; RSU-only (Luis, 3,086) and ESPP-only sentences name one share type; no shares, no name or another product: the plan's note stays; the same six checks; approver sees new wording plus the original; Meet my advisor is logged, closes the note, Transfer still submits; Messages 405";
 });
 
 // ---------------- Dominic's 15-test log (Tests/test_log_15.csv, Dec 14) ----------------
@@ -739,8 +950,8 @@ await test('D16', 'Ordinary questions still reach the AI agent', 'The compliance
 });
 
 // ---------------- report ----------------
-srv.child.kill(); short.child.kill(); dsrv.child.kill();
-rmSync(srv.varDir, { recursive: true, force: true }); rmSync(short.varDir, { recursive: true, force: true }); rmSync(dsrv.varDir, { recursive: true, force: true });
+srv.child.kill(); short.child.kill(); dsrv.child.kill(); gsrv.child.kill(); mock.close();
+for (const s of [srv, short, dsrv, gsrv]) rmSync(s.varDir, { recursive: true, force: true });
 const passed = results.filter((r) => r.pass).length;
 for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.id.padEnd(7)} ${r.name}  →  ${r.observed}`);
 console.log(`\n${passed}/${results.length} passed`);
