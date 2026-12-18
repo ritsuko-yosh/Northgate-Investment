@@ -2,6 +2,289 @@
  "version": 1,
  "note": "Synthetic class data. Client-facing account facts only, one client per sign-in.",
  "clients": {
+  "C102470": {
+   "lots": [
+    {
+     "type": "ESPP",
+     "date": "2020-12-31",
+     "shares": 247,
+     "cost_basis_per_share_usd": 38.78,
+     "market_value_usd": 13174.98,
+     "qualifying_date": "2022-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2021-06-30",
+     "shares": 117,
+     "cost_basis_per_share_usd": 71.88,
+     "market_value_usd": 6240.78,
+     "qualifying_date": "2023-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2021-12-31",
+     "shares": 139,
+     "cost_basis_per_share_usd": 74.66,
+     "market_value_usd": 7414.26,
+     "qualifying_date": "2023-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2022-06-30",
+     "shares": 86,
+     "cost_basis_per_share_usd": 96.08,
+     "market_value_usd": 4587.24,
+     "qualifying_date": "2024-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2022-12-30",
+     "shares": 96,
+     "cost_basis_per_share_usd": 39.33,
+     "market_value_usd": 5120.64,
+     "qualifying_date": "2024-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2023-06-30",
+     "shares": 256,
+     "cost_basis_per_share_usd": 39.33,
+     "market_value_usd": 13655.04,
+     "qualifying_date": "2025-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2023-12-29",
+     "shares": 219,
+     "cost_basis_per_share_usd": 41.5,
+     "market_value_usd": 11681.46,
+     "qualifying_date": "2025-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2024-06-28",
+     "shares": 141,
+     "cost_basis_per_share_usd": 64.63,
+     "market_value_usd": 7520.94,
+     "qualifying_date": "2026-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2024-12-31",
+     "shares": 140,
+     "cost_basis_per_share_usd": 71.83,
+     "market_value_usd": 7467.6,
+     "qualifying_date": "2026-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2025-06-30",
+     "shares": 129,
+     "cost_basis_per_share_usd": 63.21,
+     "market_value_usd": 6880.86,
+     "qualifying_date": "2027-01-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2025-12-31",
+     "shares": 151,
+     "cost_basis_per_share_usd": 64.21,
+     "market_value_usd": 8054.34,
+     "qualifying_date": "2027-07-01"
+    },
+    {
+     "type": "ESPP",
+     "date": "2026-06-30",
+     "shares": 103,
+     "cost_basis_per_share_usd": 45.65,
+     "market_value_usd": 5494.02,
+     "qualifying_date": "2028-01-01"
+    },
+    {
+     "type": "RSU",
+     "date": "2021-05-17",
+     "shares": 853,
+     "cost_basis_per_share_usd": 84,
+     "market_value_usd": 45499.02,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2022-05-16",
+     "shares": 1326,
+     "cost_basis_per_share_usd": 73.18,
+     "market_value_usd": 70728.84,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2023-05-15",
+     "shares": 2833,
+     "cost_basis_per_share_usd": 82.12,
+     "market_value_usd": 151112.22,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2024-05-15",
+     "shares": 851,
+     "cost_basis_per_share_usd": 73.07,
+     "market_value_usd": 45392.34,
+     "qualifying_date": null
+    },
+    {
+     "type": "RSU",
+     "date": "2025-05-15",
+     "shares": 912,
+     "cost_basis_per_share_usd": 61.43,
+     "market_value_usd": 48646.08,
+     "qualifying_date": null
+    }
+   ],
+   "activity": [
+    {
+     "date": "2026-09-03",
+     "text": "ESPP contributions refunded: $3,346.99"
+    },
+    {
+     "date": "2026-06-30",
+     "text": "ESPP purchase: 118 shares at $45.65"
+    },
+    {
+     "date": "2025-12-31",
+     "text": "ESPP purchase: 165 shares at $64.21"
+    },
+    {
+     "date": "2025-06-30",
+     "text": "ESPP purchase: 129 shares at $63.21"
+    },
+    {
+     "date": "2024-12-31",
+     "text": "ESPP purchase: 147 shares at $71.83"
+    },
+    {
+     "date": "2024-06-28",
+     "text": "ESPP purchase: 164 shares at $64.63"
+    },
+    {
+     "date": "2023-12-29",
+     "text": "ESPP purchase: 256 shares at $41.50"
+    },
+    {
+     "date": "2023-06-30",
+     "text": "ESPP purchase: 270 shares at $39.33"
+    },
+    {
+     "date": "2022-12-30",
+     "text": "ESPP purchase: 110 shares at $39.33"
+    },
+    {
+     "date": "2022-06-30",
+     "text": "ESPP purchase: 88 shares at $96.08"
+    },
+    {
+     "date": "2021-12-31",
+     "text": "ESPP purchase: 142 shares at $74.66"
+    },
+    {
+     "date": "2021-06-30",
+     "text": "ESPP purchase: 121 shares at $71.88"
+    },
+    {
+     "date": "2020-12-31",
+     "text": "ESPP purchase: 274 shares at $38.78"
+    }
+   ],
+   "key_dates": [
+    {
+     "date": "2027-01-01",
+     "what": "ESPP qualifying date (earliest lot not yet qualified)"
+    }
+   ],
+   "messages": [
+    {
+     "id": "M00004232",
+     "ts": "2026-09-03 13:02:13",
+     "dir": "outbound",
+     "who": "Nikhil Bailey",
+     "channel": "email",
+     "subject": "RE: Quick introduction",
+     "body": "Hi Lorena,\n\nThanks for letting me know. Your advisor's firm will submit the transfer request; they'll need your account number and a recent statement. If you'd like, I can also explain options for keeping some or all of the shares here.\n\nNikhil\nNikhil Bailey | Relationship Manager | (800) 555-0116"
+    },
+    {
+     "id": "M00004231",
+     "ts": "2026-09-02 04:25:12",
+     "dir": "inbound",
+     "who": "Lorena Vargas",
+     "channel": "email",
+     "subject": "RE: Quick introduction",
+     "body": "Hello Nikhil,\n\nI'm working with my advisor at a local RIA and we've decided to combine my accounts with them, including the Driftwood stock. Is there anything I shoulld sign? Quick question - they said the paperwork is standard."
+    },
+    {
+     "id": "M00004230",
+     "ts": "2026-09-01 11:37:08",
+     "dir": "outbound",
+     "who": "Nikhil Bailey",
+     "channel": "email",
+     "subject": "Quick introduction",
+     "body": "Dear Lorena,\n\nMy name is Nikhil Bailey and I'm your relationship manager at Northgate. Our records show your employment with Driftwood Interactive ended on August 19.\n\nA few things worth knowing: your account currently holds 8,599 shares of DWIN (approximately $520,153.51 based on the Aug 31 close); your unused ESPP contributions of $3,346.99 are being refunded through Driftwood Interactive payroll. Nothing has to be done right away; the account remains yours.\n\nWould you have 15 minutes this week or next for a quick call? I'm happy to answer questions about your account.\n\nBest regards,\nNikhil Bailey\nRelationship Manager, Stock Plan Services\n(800) 555-0116\n\nThis message is for informational purposes only and is not investment, tax or legal advice."
+    }
+   ],
+   "rm": {
+    "name": "Nikhil Bailey",
+    "phone": "(800) 555-0116"
+   },
+   "products": {
+    "has": [
+     "stock_plan",
+     "401k",
+     "brokerage"
+    ],
+    "not_held": [
+     "rollover_ira",
+     "roth_ira",
+     "hsa",
+     "529",
+     "cash_mgmt",
+     "credit_card"
+    ]
+   },
+   "summary": {
+    "employer_name": "Driftwood Interactive",
+    "price_usd": 53.34,
+    "rsu_shares": 6775,
+    "rsu_value_usd": 361378.5,
+    "espp_shares": 1824,
+    "espp_value_usd": 97292.16,
+    "cash_usd": 8636.99,
+    "total_usd": 467307.65,
+    "cost_basis_usd": 620822.59,
+    "unrealized_gain_usd": -162151.93,
+    "next_espp_qualifying_date": "2027-01-01"
+   },
+   "accounts": [
+    {
+     "product_name": "Northgate Stock Plan Services account",
+     "open_date": "2019-12-24",
+     "balance_usd": 467307.65
+    },
+    {
+     "product_name": "Former-employer 401(k) at Northgate",
+     "open_date": "2019-12-24",
+     "balance_usd": 145429.47
+    },
+    {
+     "product_name": "Northgate Managed Portfolios",
+     "open_date": "2009-10-12",
+     "balance_usd": 210265.53
+    },
+    {
+     "product_name": "Northgate Rollover IRA",
+     "open_date": "2025-12-28",
+     "balance_usd": 107660.77
+    }
+   ]
+  },
   "C123457": {
    "lots": [
     {

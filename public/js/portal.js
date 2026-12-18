@@ -270,7 +270,9 @@ screen.addEventListener('click', async (e) => {
     if (k === 'ok') { note?.remove(); return; }
     await post('/api/portal/event', { event: k });
     if (k === 'learn_more') {
-      note.outerHTML = noteBox('pt-note', 'h2', 'Thank you', NOTE?.product, ['A Northgate advisor will reach out to explain the options. Your transfer is not changed or delayed.'], [['ok', 'OK']], 'en');
+      // Learn more is the button on an account offer (no licence needed), so the client's own relationship manager follows up.
+      const next = RM?.name ? `${RM.name}, your relationship manager, will reach out to explain how it works.` : 'Your relationship manager will reach out to explain how it works.';
+      note.outerHTML = noteBox('pt-note', 'h2', 'Thank you', NOTE?.product, [`${next} Your transfer is not changed or delayed.`], [['ok', 'OK']], 'en', RM?.phone ? `<p class="pt-meet">${tel(RM.phone)}</p>` : '');
       document.querySelector('#pt-note .cv-b').focus(); return;
     }
     if (k === 'meet_advisor') {
@@ -307,7 +309,7 @@ api('/api/me').then(async (me) => {
     // Grader session: the same bar as in the staff workspace, above the portal.
     const g = me.grader, bar = document.createElement('div');
     bar.className = 'grader-bar pt-grader'; bar.setAttribute('role', 'status');
-    bar.innerHTML = `<span class="gb-tag">Grader</span><span class="gb-msg">${esc(me.notice)}</span><span class="gb-ro">Signed in as ${esc(g.as)} · ${esc(g.role)}</span><details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${x.role === 'client' ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul><p>To see another one: sign out, pick that person and type the grader passcode again. For the Transfer note, sign in as Avery Brooks first and approve Vikram Cook's offer.</p></details>`;
+    bar.innerHTML = `<span class="gb-tag">Grader</span><span class="gb-msg">${esc(me.notice)}</span><span class="gb-ro">Signed in as ${esc(g.as)} · ${esc(g.role)}</span><details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${(x.user ? x.user === me.user.username : x.role === 'client') ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul>${g.two_offers ? `<p>${esc(g.two_offers)}</p>` : ''}<p>To see another one: sign out, pick that person and type the grader passcode again.</p></details>${g.here ? `<p class="gb-here">${esc(g.here)}</p>` : ''}`;
     document.body.prepend(bar);
   }
   return route();

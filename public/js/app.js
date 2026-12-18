@@ -123,9 +123,21 @@ async function boot() {
 function graderBar() {
   if (!NOTICE) return '';
   const g = GRADER;
-  const guide = g ? `<details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${x.role === ME.role ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul><p>To see another one: sign out, pick that person and type the grader passcode again.</p></details>` : '';
+  const guide = g ? `<details class="gb-guide"><summary>What each sign-in shows</summary><ul>${g.guide.map((x) => `<li${(x.user ? x.user === ME.username : x.role === ME.role) ? ' class="on"' : ''}><b>${esc(x.who)}</b><span>${esc(x.what)}</span></li>`).join('')}</ul>${g.two_offers ? `<p>${esc(g.two_offers)}</p>` : ''}<p>To see another one: sign out, pick that person and type the grader passcode again.</p></details>` : '';
   return `<div class="grader-bar" role="status"><span class="gb-tag">Grader</span><span class="gb-msg">${esc(NOTICE)}</span>${g ? `<span class="gb-ro">Signed in as ${esc(g.as)} · ${esc(g.role)}</span>` : ''}${guide}</div>`;
 }
+
+// Grader-only reading notes (server/grader_notes.mjs). The server sends them only to a grader session, so for
+// everyone else these return nothing and the page is exactly as before. One box per page, added above the content.
+function gnote(key, { lead = '', open = true } = {}) {
+  const n = GRADER?.notes?.[key];
+  if (!n) return '';
+  // On a phone the note starts folded, so the page itself is still on the first screen.
+  return `<details class="grader-note"${open && innerWidth >= 720 ? ' open' : ''} data-rise><summary><span class="gb-tag">Grader note</span><b>${esc(n.title)}</b>${lead ? `<span class="gn-lead">${lead}</span>` : ''}</summary><dl>${n.items.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></details>`;
+}
+// Product or advice, for one offer. The tag and the sentence are the grader's; staff pages do not carry them.
+const gkind = (o) => (GRADER && o.grader_kind ? `<span class="pill gk gk-${esc(o.grader_kind)}" title="Grader note">${esc(GRADER.kinds?.[o.grader_kind] || o.grader_kind)}</span>` : '');
+const gkindLine = (o) => (GRADER && o.grader_kind ? esc(GRADER.kind_lines?.[`${o.grader_kind}_${o.approver}`] || '') : '');
 
 function disclosure() {
   if (!window._disclose) return '';
@@ -180,7 +192,7 @@ async function home() {
       <span class="pts">${c.score}</span>${abc(c)}
       <span class="meta"><span class="pill ${c.rule_conflict ? 'warn' : ''}">${esc(c.rule_conflict ? 'Held for review' : lab(c.outreach_status))}</span></span></a>`;
   const pins = o.deadlines.map((d) => `<a class="pin ${d.days_to_next_key_date <= win ? '' : 'later'}" href="#client/${esc(d.client_id)}" data-x="${(d.days_to_next_key_date / span) * 100}" aria-label="${esc(d.name)}, ${esc(d.next_key_date_type || 'key date')} on ${fmtShort(d.next_key_date)}"><span class="tip">${esc(d.name)} · ${fmtShort(d.next_key_date)}</span></a>`).join('');
-  const html = `${disclosure()}
+  const html = `${disclosure()}${gnote('list')}
   <section class="hero" data-rise>
     <div class="copy">
       <h1>${ro ? 'Auditor overview' : `${greet()}, ${esc(first)}`}</h1>
@@ -298,6 +310,7 @@ async function clients(params) {
   const outside = rows.filter((r) => r.top_list_only).length;
   const rms = ro ? [...new Map(rows.map((r) => [r.rm_id, r.rm_name || r.rm_id])).entries()].sort((a, b) => a[1].localeCompare(b[1])) : [];
   const html = `<div class="topline" data-rise><div><h1>Clients</h1><p>${rows.length.toLocaleString()} in ${ro ? `the four demo books, plus ${outside} top-list clients of other RMs` : 'your book'}. Search by name or client ID${TOUCH ? '' : ' (press /)'}. Click a column to sort.</p></div><div class="actions">${n8nPill()}<button class="btn" type="button" id="csv">Export CSV</button></div></div>
+  ${gnote('list', { open: false })}
   <form class="filters" id="f" data-rise>
     <div class="field"><label for="q">Search</label><input id="q" type="search" value="${esc(params.get('q') || '')}" placeholder="Name or C1…" autocomplete="off"></div>
     <div class="field"><label for="list">List</label><select id="list"><option value="">${ro ? 'Demo books and top list' : 'My book'}</option><option value="today">${ro ? 'Top list only (all 44)' : 'Priority list only'}</option></select></div>
@@ -394,7 +407,7 @@ async function client(id) {
   const foreign = (t) => /[áéíóúñ¿¡ãõçàèùâêîôûäöüß]|[^\x00-\x7F\u2018-\u201D\u2013\u2014\u2026]/.test(t) || (String(t).match(/\b(el|la|los|las|de|que|para|mis|acciones|quiero|gracias|por favor|usted|je|vous|merci|ich|und)\b/gi) || []).length >= 3;
   const thread = (d.messages || []).map((m) => `<div class="m ${m.dir === 'inbound' ? 'in' : 'out'}" id="msg-${esc(m.id)}"><small>${esc(m.who)} · ${esc(m.channel)} · ${fmtTime(m.ts)} · ${esc(m.id)}</small>${esc(m.body)}${m.dir === 'inbound' && canAsk() && (d.preferred_language !== 'en' || foreign(m.body)) ? `<br><button type="button" class="tr" data-tr="${esc(m.id)}">Translate to English</button>` : ''}</div>`).join('');
   const ro = ME.role !== 'manager';
-  const html = `${head}
+  const html = `${head}${gnote('client')}
   <div class="grid g-detail">
     <div class="grid">
       <section class="panel" data-rise><h2>Why this client is on the list <small>calculated in Python</small></h2>
@@ -619,12 +632,15 @@ function draftPanel(c, ro) {
   if (d.locked) return `<h2>Outreach locked</h2><div class="notice stop">${d.human_review ? `Human review first. ${esc(d.human_review)} ` : 'This case is handled by a licensed advisor or a person. '}There is no AI draft, no call script and no product offer.</div>`;
   const phone = c.channel === 'phone';
   const flags = [
-    d.second_check === 'PASS' ? '<span class="pill live">Second check: pass</span>' : '<span class="pill stop">Second check: fail · blocked</span>',
+    // The team's check has three results: PASS, PASS_WITH_EDIT (passed, with an instruction for the RM) and BLOCKED.
+    d.second_check === 'PASS' ? '<span class="pill live">Second check: pass</span>' : d.second_check === 'PASS_WITH_EDIT' ? '<span class="pill warn">Second check: pass, with a note</span>' : '<span class="pill stop">Second check: fail · blocked</span>',
     d.product_offers_disabled ? '<span class="pill">Other product offers off: client decided to transfer</span>' : '',
     n8nPill(),
   ].join('');
   const conflict = d.needs_confirmation && !d.reviewed_conflict
     ? `<div class="notice">Held for review: ${esc(d.needs_confirmation)} <div data-mt="8">${ro ? '' : '<button class="btn" type="button" data-act="confirm-wording">Mark wording reviewed</button>'}</div></div>` : '';
+  // What the second check asks the RM to keep in mind. It does not hold the draft back.
+  const checkNote = d.second_check === 'PASS_WITH_EDIT' && d.second_check_notes ? `<div class="notice" data-mb="12"><b>Note from the second check:</b> ${esc(d.second_check_notes)}</div>` : '';
   const status = d.approval_status;
   const done = ['sent_test_inbox', 'sent_simulated', 'recorded_in_n8n', 'rejected', 'escalated', 'call_logged'].includes(status);
   let actions = '';
@@ -636,7 +652,7 @@ function draftPanel(c, ro) {
       <div class="row"><button class="btn btn-primary" type="button" data-act="approve" disabled>Approve and send</button><button class="btn" type="button" data-act="edit">Edit</button><button class="btn" type="button" data-act="reject">Reject</button><button class="btn btn-stop" type="button" data-act="escalate">Escalate</button></div>
       <p class="muted">After approval there is an 8-second undo. ${N8N === 'live' ? 'n8n re-checks the text and records the decision; it has no email node.' : 'Delivery is simulated until n8n is connected.'}</p></div>`;
   return `<h2>${phone ? 'Call script' : 'Draft reply'} <small>${phone ? 'phone' : 'email'} · ${d.preferred_language === 'es' ? 'Spanish' : 'English'}</small></h2>
-    <div class="status3" data-mb="12">${flags}</div>${conflict}
+    <div class="status3" data-mb="12">${flags}</div>${checkNote}${conflict}
     ${phone ? '' : `<p data-my="10"><b>${esc(d.subject)}</b></p>`}
     <div class="draft-text" tabindex="0">${esc(d.draft)}</div>${actions}`;
 }
@@ -914,7 +930,7 @@ const OFFER_PILL = { pending: 'warn', approved: 'live', rejected: 'stop' };
 const dollars = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: n !== 0 && Math.abs(n) < 100 ? 2 : 0 })}`);
 const REASON_LABEL = (r) => String(r || '').replace(/_/g, ' ');
 function offerPanel(o, { page = false } = {}) {
-  const head = '<h2>Product offer <small>staff only · from the offer plan</small></h2>';
+  const head = `<h2>Product offer <small>staff only · from the offer plan</small></h2>${o.kind === 'offer' ? gnote('offer', { lead: `${gkind(o)} ${gkindLine(o)}`, open: page }) : ''}`;
   const evidence = o.evidence.length ? `<ul class="offer-ev">${o.evidence.map((e) => `<li><span class="pill">${esc(REASON_LABEL(e.reason))}</span> ${e.source === 'message' ? `<q>${esc(e.evidence)}</q> <small class="muted">${esc(e.message_id || '')}</small>` : `<span class="muted">${esc(e.evidence)}</span>`}</li>`).join('')}</ul>` : '';
   const considered = o.considered.length ? `<details class="offer-why"${page ? ' open' : ''}><summary>Why this product <span class="muted">· ${o.considered.length} offer${o.considered.length === 1 ? '' : 's'} considered</span></summary>
       <div class="table-wrap"><table><thead><tr><th>Offer</th><th class="num">Expected value / yr</th><th class="num">Lift</th><th class="num">Break-even</th></tr></thead><tbody>${o.considered.map((x) => `<tr${x.chosen ? ' class="chosen"' : ''}><td><b>${esc(x.product_name)}</b>${x.chosen ? ' <span class="pill live">Chosen</span>' : ''}<br><span class="muted">for ${esc(REASON_LABEL(x.reason))}${x.licensed_rep_required !== 'none' ? ' · licensed rep' : ''}</span></td><td class="num ${x.ev_usd > 0 ? 'ev-pos' : 'ev-neg'}">${dollars(x.ev_usd)}<br><small>${x.ev_usd > 0 ? 'worth offering' : 'not worth it'}</small></td><td class="num">${x.lift_pp} pp<br><small class="muted">${/ASSUMPTION/.test(x.lift_source) ? 'assumption' : 'pilot, to confirm'}</small></td><td class="num">${x.break_even_lift_pp} pp</td></tr>`).join('')}</tbody></table></div>
@@ -965,8 +981,9 @@ async function offers() {
   const intro = ME.role === 'advisor' ? 'Offers that need a Series 7 or 66 licence, for the RMs you cover. Approve or reject each one; a rejection needs a reason.'
     : ME.role === 'auditor' ? 'Every product offer in the plan and who must approve it. Read-only.'
       : 'Offers for your clients. You approve the ones that need no licence; a licensed advisor approves the rest.';
-  const rows = list.map((o) => `<tr><td class="num">${o.rank}</td><td><a href="#offer/${esc(o.client_id)}"><b>${esc(o.name || o.client_id)}</b></a><br><span class="muted">${esc(o.client_id)}${ME.role !== 'manager' ? ` · ${esc(o.rm_name)}` : ''}</span></td><td>${esc(o.product_name)}${o.language === 'es' ? ' <span class="pill">Spanish</span>' : ''}</td><td class="num ev-pos">${dollars(o.ev_usd)}</td><td>${o.approver === 'advisor' ? 'Licensed advisor' : 'RM'}</td><td><span class="pill ${OFFER_PILL[o.status]}">${esc(o.label)}</span>${o.decided_by ? `<br><small class="muted">${esc(o.decided_by)}</small>` : ''}</td><td>${o.can_decide ? `<div class="row nw"><button class="btn btn-primary" type="button" data-q="approve" data-cid="${esc(o.client_id)}"${o.status === 'approved' ? ' disabled' : ''}>Approve</button><button class="btn" type="button" data-q="reject" data-cid="${esc(o.client_id)}">Reject</button></div>` : '<span class="muted">—</span>'}</td></tr>`).join('');
+  const rows = list.map((o) => `<tr><td class="num">${o.rank}</td><td><a href="#offer/${esc(o.client_id)}"><b>${esc(o.name || o.client_id)}</b></a><br><span class="muted">${esc(o.client_id)}${ME.role !== 'manager' ? ` · ${esc(o.rm_name)}` : ''}</span></td><td>${esc(o.product_name)}${o.language === 'es' ? ' <span class="pill">Spanish</span>' : ''}${gkind(o) ? ` ${gkind(o)}` : ''}</td><td class="num ev-pos">${dollars(o.ev_usd)}</td><td>${o.approver === 'advisor' ? 'Licensed advisor' : 'RM'}</td><td><span class="pill ${OFFER_PILL[o.status]}">${esc(o.label)}</span>${o.decided_by ? `<br><small class="muted">${esc(o.decided_by)}</small>` : ''}</td><td>${o.can_decide ? `<div class="row nw"><button class="btn btn-primary" type="button" data-q="approve" data-cid="${esc(o.client_id)}"${o.status === 'approved' ? ' disabled' : ''}>Approve</button><button class="btn" type="button" data-q="reject" data-cid="${esc(o.client_id)}">Reject</button></div>` : '<span class="muted">—</span>'}</td></tr>`).join('');
   const html = `${disclosure()}<div class="topline" data-rise><div><h1>${ME.role === 'advisor' ? 'Offer approvals' : 'Product offers'}</h1><p>${intro}</p></div></div>
+    ${gnote('offers', { lead: esc(GRADER?.two_offers || '') })}
     <div class="panel" data-rise>${list.length ? `<p class="muted">${list.length} offer${list.length === 1 ? '' : 's'}${ME.role === 'auditor' ? '' : ` · ${mine} waiting for you`} · expected value is a staff-only estimate per year</p><div class="table-wrap"><table class="offers-t"><thead><tr><th class="num">Rank</th><th>Client</th><th>Product</th><th class="num">EV / yr</th><th>Approver</th><th>Status</th><th>Decide</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">No product offers for your clients this month.</div>'}</div>`;
   paint(html, () => view.querySelector('.offers-t')?.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-q]'); if (!b) return;
