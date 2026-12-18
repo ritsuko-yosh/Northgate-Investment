@@ -573,7 +573,7 @@ await test('P11', 'The in-app note shows only when all six checks pass', 'Caleb 
   must((await app(nikhil, 'C112988')).json.would_show === false, "Caleb's note shows before approval");
   must((await req(srv, 'POST', '/api/offers/C112988/decision', { cookie: nikhil, body: { decision: 'approve' } })).status === 200, 'Nikhil could not approve Caleb');
   const caleb = await app(nikhil, 'C112988', 'open');
-  must(caleb.json.show === true && caleb.json.note.language === 'en' && /^Before you continue/.test(caleb.json.note.text) && caleb.json.note.buttons.join() === 'Continue transfer,Learn more', "Caleb's note did not show");
+  must(caleb.json.show === true && caleb.json.note.language === 'en' && /^Before you go, Caleb\nYou hold /.test(caleb.json.note.text) && caleb.json.note.buttons.join() === 'Continue transfer,Learn more', "Caleb's note did not show");
   // Luis (approved by Avery in P9): English by default for the demo, Spanish when asked.
   const tap = await app(pablo, 'C107820', 'open');
   must(tap.status === 200 && tap.json.show === true && tap.json.note.language === 'en' && /Most of what you hold with us, 3,086 RSU shares, is in/.test(tap.json.note.text) && tap.json.note.buttons.length === 2, 'Luis did not get the English note');
@@ -683,7 +683,7 @@ await test('P13', 'A second client shows a product offer', "Lorena Vargas (clien
   must(off.approver === 'rm' && off.can_decide === true && off.product_name === 'Northgate Account (individual brokerage)' && off.licensed_rep_required === 'none' && !('grader_kind' in off), "Lorena's offer is not an RM-approved account offer");
   must((await req(srv, 'POST', '/api/offers/C102470/decision', { cookie: nikhil, body: { decision: 'approve' } })).status === 200, 'Nikhil could not approve Lorena');
   const tap = await req(srv, 'POST', '/api/portal/open', { cookie: lor, body: {} });
-  must(tap.json.show === true && tap.json.note.product === 'Northgate Account (individual brokerage)' && /personal Northgate brokerage account in your own name/.test(tap.json.note.text) && tap.json.note.buttons.join() === 'Continue transfer,Learn more', 'Lorena did not get the account note');
+  must(tap.json.show === true && tap.json.note.product === 'An account in your own name' && /^Before you go, Lorena\nYou hold 6,775 RSU shares and 1,824 ESPP shares with us/.test(tap.json.note.text) && /personal Northgate brokerage account in your own name/.test(tap.json.note.text) && tap.json.note.buttons.join() === 'Continue transfer,Learn more', 'Lorena did not get the account note');
   must(Object.keys(tap.json).sort().join() === 'note,show' && Object.keys(tap.json.note).sort().join() === 'buttons,language,product,text' && !/ev_usd|\$|https?:|www\./.test(JSON.stringify(tap.json)), 'her banner carries more than the note, or figures or links');
   // Learn more closes the note for good; the transfer itself is never blocked.
   must((await req(srv, 'POST', '/api/portal/event', { cookie: lor, body: { event: 'learn_more' } })).status === 200, 'Learn more not recorded');
@@ -932,12 +932,19 @@ await test('C1', 'The Transfer note uses the new wording with the client\'s own 
   const only = (o) => composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: 'Ana', ...o }, D)?.text.split('\n')[1];
   must(only({ rsu: 12345, espp: 0 }) === "Most of what you hold with us, 12,345 RSU shares, is in one company's stock.", 'RSU-only sentence is wrong');
   must(only({ rsu: 0, espp: 596 }) === "Most of what you hold with us, 596 ESPP shares, is in one company's stock.", 'ESPP-only sentence is wrong');
-  must(composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: 'Ana', rsu: 0, espp: 0 }, D) === null && composeNote('NG_BROKERAGE', { first_name: 'Ana', rsu: 5 }, D) === null && composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: '', rsu: 5 }, D) === null, 'a note was written with no shares, no name or for another product');
+  must(composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: 'Ana', rsu: 0, espp: 0 }, D) === null && composeNote('NG_ROLLOVER_IRA', { first_name: 'Ana', rsu: 5 }, D) === null && composeNote('NG_CONCENTRATED_STOCK_PLAN', { first_name: '', rsu: 5 }, D) === null, 'a note was written with no shares, no name or for another product');
   const luis = await req(srv, 'POST', '/api/client-app/C107820/open', { cookie: pablo, body: {} });
   must(/^Before you go, Luis\nMost of what you hold with us, 3,086 RSU shares, is in one company's stock\./.test(luis.json.note.text) && !/ESPP|\b0 /.test(luis.json.note.text), `the RSU-only client reads: ${luis.json.note?.text.split('\n')[1]}`);
   must(luis.json.checks.map((x) => x.key).join() === 'offer,approved,second_check,not_escalated,not_holdout,not_continued', 'the six checks changed');
+  // A product with no NorthGate wording (Rollover IRA) keeps the plan's own note.
+  const other = await req(srv, 'GET', '/api/offers/C119309', { cookie: auditor });
+  must(/^Before you continue/.test(other.json.note.text) && other.json.note.wording === 'plan' && other.json.note.buttons[1] === 'Learn more', "another product's note changed");
+  // The brokerage account has its own wording: the client's name, share counts with commas, the same two equal buttons.
+  const acct = composeNote('NG_BROKERAGE', { first_name: 'Lorena', rsu: 6775, espp: 1824 }, D);
+  must(acct.title === 'An account in your own name' && acct.buttons.join() === 'Continue transfer,Learn more' && acct.text === ['Before you go, Lorena', 'You hold 6,775 RSU shares and 1,824 ESPP shares with us in your stock plan account.', "If you'd like to keep them with us, we can move them into a personal Northgate brokerage account in your own name. Your relationship manager can explain how it works.", 'The choice is yours. This note does not change or delay your transfer.', D].join('\n'), 'the brokerage account note is not the agreed wording');
+  must(!/\$|https?:|www\.|today|now|hurry|last chance|deadline|expires|guarantee|should|recommend/i.test(acct.text), 'the brokerage account note has a price, a link, urgency or advice in it');
   const caleb = await req(srv, 'GET', '/api/offers/C112988', { cookie: auditor });
-  must(/^Before you continue/.test(caleb.json.note.text) && caleb.json.note.wording === 'plan' && caleb.json.note.buttons[1] === 'Learn more', "another product's note changed");
+  must(caleb.json.note.wording === 'northgate' && /^Before you go, Caleb/.test(caleb.json.note.text) && /^Before you continue/.test(caleb.json.note.plan_text) && caleb.json.note.second_check === 'PASS', "the approver does not see the account wording next to the plan's original");
   // The approver reads the same words the client will see, with the plan's original beside them.
   const seen = (await req(srv, 'GET', '/api/offers/C123457', { cookie: advisor })).json.note;
   must(seen.text === want && seen.wording === 'northgate' && /^Before you continue\nOur records show 2421 RSU shares/.test(seen.plan_text) && seen.second_check === 'PASS', 'the approver does not see the new wording next to the original');
