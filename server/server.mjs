@@ -11,6 +11,7 @@ import { recheck } from './recheck.mjs';
 import * as assistant from './assistant.mjs';
 import * as providers from './providers.mjs';
 import * as connections from './connections.mjs';
+import { GRADER_GUIDE, TWO_OFFERS, KIND, kindLine, notesFor } from './grader_notes.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const USERS = JSON.parse(readFileSync(path.join(ROOT, 'server/users.json'), 'utf8')).users;
@@ -41,14 +42,19 @@ function sameSecret(a, b) {
 // the server still enforces every role rule. Off when the variable is blank or equal to the demo passcode.
 const GRADER_NOTICE = 'Grader access: one-time code skipped for grading. Normal users must use MFA.';
 const ROLE_LABEL = { manager: 'Relationship manager', advisor: 'Licensed advisor', auditor: 'Auditor', admin: 'Admin', client: 'Client' };
-// What each demo person shows, in plain words, for the guide in the grader bar. Feature names only: no secrets.
-const GRADER_GUIDE = [
-  { role: 'manager', who: 'Pablo, Jun, Nikhil, Pooja or Pamela', what: 'The main workspace. A ranked list of former employees who may move their shares, why each one is on it, a drafted email or call script to approve, edit, reject or escalate, follow-ups, the monthly report and Ask NorthGate.' },
-  { role: 'advisor', who: 'Avery Brooks', what: 'Referrals from the relationship managers and the Offers page. Approving Vikram Cook\'s offer here is what makes the note appear on his Transfer page.' },
-  { role: 'auditor', who: 'Rowan Ellis', what: 'Read-only oversight: every book, every case and the full audit log of who did what and when. Nothing can be approved or changed.' },
-  { role: 'admin', who: 'Casey Morgan', what: 'Users and integrations, AI connections (the firm\'s own Claude, ChatGPT or Gemini key) and the admin log. No client data, on purpose.' },
-  { role: 'client', who: 'Vikram Cook', what: 'The client portal: accounts, key dates, view-only messages, guides and the Transfer page, where the approved advisor note appears with its entrance.' },
-];
+// What the grader bar and the grader-only reading notes say lives in grader_notes.mjs. The one line that depends on
+// who is signed in: for a demo client, what kind of offer that client has and who must approve it first.
+function graderInfo(user) {
+  const g = { as: user.name, role: ROLE_LABEL[user.role] || user.role, guide: GRADER_GUIDE, two_offers: TWO_OFFERS, kinds: { product: KIND.product.tag, advice: KIND.advice.tag }, notes: notesFor(user.role), kind_lines: user.role === 'client' || user.role === 'admin' ? {} : { product_rm: kindLine('product', 'rm'), product_advisor: kindLine('product', 'advisor'), advice_advisor: kindLine('advice', 'advisor') } };
+  if (user.role === 'client') {
+    const b = store.offerBrief(user.client_id);
+    if (b) {
+      const approver = b.approver === 'advisor' ? USERS.find((u) => u.role === 'advisor' && (u.referrals_from || []).includes(b.rm_id))?.name || 'the licensed advisor' : b.rm_name;
+      g.here = `You are in ${b.name}'s client portal. ${b.kind === 'advice' ? `The offer waiting for this client is advice, "${b.product_name}": a service, not an account.` : `The offer waiting for this client is a product, the "${b.product_name}": a real account to open and hold.`} The note shows on the Transfer page only after ${approver} approves it: sign out, sign in as ${approver}, approve the offer on the Offers page, then come back here. The client never sees a score or an expected value.`;
+    }
+  }
+  return g;
+}
 const graderOn = () => Boolean(config.graderPasscode) && Boolean(config.demoPasscode) && !sameSecret(config.graderPasscode, config.demoPasscode);
 // Wrong passcodes per visitor address: 5 within 15 minutes lock every passcode but the demo one (so the grader
 // passcode too) for 15 minutes. A short passcode is easy to guess on a public site; this makes guessing slow.
@@ -291,7 +297,7 @@ async function api(req, res, url, session) {
     return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
   }
   if (p === '/api/me' && method === 'GET') {
-    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo(), notice: user.grader ? GRADER_NOTICE : null, grader: user.grader ? { as: user.name, role: ROLE_LABEL[user.role] || user.role, guide: GRADER_GUIDE } : null });
+    return send(res, 200, { user: publicUser(user), as_of: store.AS_OF, disclosure: store.SESSION_DISCLOSURE, idle_minutes: config.sessionIdleMinutes, n8n: { mode: n8n.status().mode }, assistant: assistant.engineInfo(), notice: user.grader ? GRADER_NOTICE : null, grader: user.grader ? graderInfo(user) : null });
   }
 
   // ---- the client portal (demo client sign-in) ----
@@ -675,7 +681,8 @@ async function api(req, res, url, session) {
       if (body.read_confirmed !== true) return send(res, 400, { error: 'Tick "I have read this reply" first.' });
       if (st.status !== 'pending_approval') return send(res, 409, { error: `This draft is ${st.status.replace(/_/g, ' ')}.` });
       if (raw.needs_confirmation && !st.reviewed_conflict) return send(res, 409, { error: 'Held for review: the offer wording conflicts with a rule. Mark it reviewed first.' });
-      if (raw.second_check !== 'PASS') return send(res, 409, { error: 'The second check did not pass. This draft is blocked.' });
+      // The team's second check gives PASS, PASS_WITH_EDIT (passed, with an instruction for the RM) or BLOCKED. Only a pass may be sent.
+      if (!['PASS', 'PASS_WITH_EDIT'].includes(raw.second_check)) return send(res, 409, { error: 'The second check did not pass. This draft is blocked.' });
       const problems = recheck(st.edited_body ?? raw.draft, raw.draft, raw);
       if (problems.length) return send(res, 422, { error: 'The draft failed the re-check.', problems });
       st.status = 'approved_pending_send';

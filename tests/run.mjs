@@ -186,6 +186,34 @@ await test('T12', 'Blocked sends', 'Held wording and locked cases cannot be appr
   return `held 409, locked ${locked.status}, assistant refused, status unchanged`;
 });
 
+await test('T12b', 'Passed with an edit is still a pass', 'The team\'s second check has three results; a draft marked PASS_WITH_EDIT shows its instruction and can be approved, a blocked one cannot', async () => {
+  const nikhil = await signIn(srv, 'nikhil.bailey');
+  const c = (await req(srv, 'GET', '/api/clients/C102470', { cookie: nikhil })).json;
+  must(c.detail.second_check === 'PASS_WITH_EDIT', `Lorena's draft is ${c.detail.second_check}`);
+  must(/outside RIA advisor/.test(c.detail.second_check_notes || ''), 'the instruction from the second check is missing');
+  const unread = await req(srv, 'POST', '/api/drafts/C102470/approve', { cookie: nikhil, body: {} });
+  must(unread.status === 400, `approval without the read tick gave ${unread.status}`);
+  // Her draft is also held on its offer wording, a separate step the manager clears first.
+  if (c.detail.needs_confirmation) {
+    const held = await req(srv, 'POST', '/api/drafts/C102470/approve', { cookie: nikhil, body: { read_confirmed: true } });
+    must(held.status === 409 && /Held for review/.test(held.json.error), `held wording gave ${held.status}`);
+    await req(srv, 'POST', '/api/drafts/C102470/confirm-wording', { cookie: nikhil, body: { note: 'Wording reviewed (test)' } });
+  }
+  const ok = await req(srv, 'POST', '/api/drafts/C102470/approve', { cookie: nikhil, body: { read_confirmed: true } });
+  must(ok.status === 200, `approval gave ${ok.status}: ${ok.json && ok.json.error}`);
+  const undo = await req(srv, 'POST', '/api/drafts/C102470/undo', { cookie: nikhil, body: {} });
+  must(undo.status === 200, `undo gave ${undo.status}`);
+  const after = (await req(srv, 'GET', '/api/clients/C102470', { cookie: nikhil })).json;
+  must(after.detail.approval_status === 'pending_approval', 'the draft did not go back to waiting');
+  const src = readFileSync(path.join(ROOT, 'server/server.mjs'), 'utf8');
+  must(/\['PASS', 'PASS_WITH_EDIT'\]\.includes\(raw\.second_check\)/.test(src), 'the approval rule no longer names the two passing results');
+  const data = JSON.parse(readFileSync(path.join(ROOT, 'server/data/data.json'), 'utf8'));
+  const kinds = {};
+  for (const x of data.clients) if (x.second_check) kinds[x.second_check] = (kinds[x.second_check] || 0) + 1;
+  must(Object.keys(kinds).every((k) => ['PASS', 'PASS_WITH_EDIT', 'BLOCKED'].includes(k)), `unknown second-check result: ${Object.keys(kinds)}`);
+  return `PASS_WITH_EDIT approved then undone; results in the data: ${Object.entries(kinds).map(([k, v]) => `${k} ${v}`).join(', ')}`;
+});
+
 await test('T13', 'Escalation', 'Escalate with a note moves the client to the advisor and locks outreach', async () => {
   const r = await req(srv, 'POST', '/api/drafts/C114296/escalate', { cookie: pablo, body: { reason: 'Asked about taxes on sale (test)' } });
   must(r.status === 200, `gave ${r.status}`);
@@ -632,6 +660,44 @@ await test('P12', 'The client signs in to the portal only', 'Vikram Cook (client
   return '8 staff routes and the assistant 403; his accounts, dates and messages match his records with no staff fields; no banner before approval; Pamela 403, Avery approves; banner on page open with product, note and 2 buttons; Continue transfer hides it, Transfer still submits; Pamela sees his clicks; Restart demo clears only his own walkthrough';
 });
 
+await test('P13', 'A second client shows a product offer', "Lorena Vargas (client) reaches only her own portal; her offer is an account (individual brokerage), so the licensed advisor cannot decide on it and her own RM Nikhil Bailey approves it; the note then shows on her Transfer page with the plan's wording and two buttons; Vikram's portal is untouched", async () => {
+  const lor = await signIn(srv, 'lorena.vargas');
+  must((await req(srv, 'GET', '/api/me', { cookie: lor })).json.user.role === 'client', 'Lorena is not a client');
+  for (const path of ['/api/clients', '/api/offers', '/api/offers/C102470', '/api/client-app/C102470', '/api/clients/C102470', '/api/history'])
+    must((await req(srv, 'GET', path, { cookie: lor })).status === 403, `client reached ${path}`);
+  const view = await req(srv, 'GET', '/api/portal', { cookie: lor });
+  must(view.status === 200 && view.json.first_name === 'Lorena' && Object.keys(view.json).sort().join() === 'continued,first_name,language', 'her portal view carries more than name, language and continued');
+  const acc = (await req(srv, 'GET', '/api/portal/accounts', { cookie: lor })).json;
+  const lotSum = (t) => acc.lots.filter((l) => l.type === t).reduce((n, l) => n + l.shares, 0);
+  must(acc.summary.total_usd === 467307.65 && acc.summary.rsu_shares === 6775 && lotSum('RSU') === 6775 && lotSum('ESPP') === 1824, 'account figures do not match her records');
+  const msg = (await req(srv, 'GET', '/api/portal/messages', { cookie: lor })).json;
+  must(msg.rm.name === 'Nikhil Bailey' && msg.messages.length === 3 && msg.messages.every((m) => !/Vikram|Pamela/.test(JSON.stringify(m))), 'her messages or RM contact are wrong');
+  must(!/"(score|rank|reasons|ev_usd|offer|product_id|queue|escalat\w*)"/i.test(JSON.stringify([acc, msg, (await req(srv, 'GET', '/api/portal/dates', { cookie: lor })).json])), 'her portal pages carry staff fields');
+  // Not approved yet: no banner.
+  must((await req(srv, 'POST', '/api/portal/open', { cookie: lor, body: {} })).json.show === false, 'note shown before approval');
+  // An account needs no licence: the advisor has no say, another RM neither; her own RM approves.
+  must((await req(srv, 'POST', '/api/offers/C102470/decision', { cookie: advisor, body: { decision: 'approve' } })).status === 404, 'the advisor reached an offer that needs no licence');
+  must((await req(srv, 'POST', '/api/offers/C102470/decision', { cookie: pablo, body: { decision: 'approve' } })).status === 404, "another RM reached Lorena's offer");
+  const nikhil = await signIn(srv, 'nikhil.bailey');
+  const off = (await req(srv, 'GET', '/api/offers/C102470', { cookie: nikhil })).json;
+  must(off.approver === 'rm' && off.can_decide === true && off.product_name === 'Northgate Account (individual brokerage)' && off.licensed_rep_required === 'none' && !('grader_kind' in off), "Lorena's offer is not an RM-approved account offer");
+  must((await req(srv, 'POST', '/api/offers/C102470/decision', { cookie: nikhil, body: { decision: 'approve' } })).status === 200, 'Nikhil could not approve Lorena');
+  const tap = await req(srv, 'POST', '/api/portal/open', { cookie: lor, body: {} });
+  must(tap.json.show === true && tap.json.note.product === 'Northgate Account (individual brokerage)' && /personal Northgate brokerage account in your own name/.test(tap.json.note.text) && tap.json.note.buttons.join() === 'Continue transfer,Learn more', 'Lorena did not get the account note');
+  must(Object.keys(tap.json).sort().join() === 'note,show' && Object.keys(tap.json.note).sort().join() === 'buttons,language,product,text' && !/ev_usd|\$|https?:|www\./.test(JSON.stringify(tap.json)), 'her banner carries more than the note, or figures or links');
+  // Learn more closes the note for good; the transfer itself is never blocked.
+  must((await req(srv, 'POST', '/api/portal/event', { cookie: lor, body: { event: 'learn_more' } })).status === 200, 'Learn more not recorded');
+  must((await req(srv, 'POST', '/api/portal/open', { cookie: lor, body: {} })).json.show === false, 'banner shown again after Learn more');
+  must((await req(srv, 'POST', '/api/portal/event', { cookie: lor, body: { event: 'submit' } })).json.view.continued === true, 'her transfer was not submitted');
+  const seen = await req(srv, 'GET', '/api/client-app/C102470', { cookie: nikhil });
+  must(['open_transfer', 'shown', 'learn_more', 'submit'].every((k) => seen.json.events.some((e) => e.event === k && /Lorena Vargas \(client\)/.test(e.by))), "Nikhil does not see Lorena's clicks");
+  // The other demo client is a separate session with separate facts.
+  const vik = await signIn(srv, 'vikram.cook');
+  must((await req(srv, 'GET', '/api/portal', { cookie: vik })).json.first_name === 'Vikram' && (await req(srv, 'GET', '/api/portal/accounts', { cookie: vik })).json.summary.total_usd === 311064.77, "Vikram's portal changed");
+  must((await req(srv, 'POST', '/api/portal/demo', { cookie: lor, body: { reset: true } })).json.view.continued === false, 'her demo restart did not clear the transfer');
+  return '6 staff routes 403; her accounts and 3 messages match her records with no staff fields; no banner before approval; advisor and another RM 404, Nikhil approves; banner with the brokerage account note and Continue transfer / Learn more; Learn more closes it, Transfer still submits; Nikhil sees her clicks; Vikram unchanged';
+});
+
 // ---------------- Suggestion pt3 (16 Dec): grader sign-in, AI connections, the new Transfer note wording ----------------
 // A third server with the grader passcode and the key-encryption secret switched on. Both values below are throwaway
 // test values, not the real ones. "ChatGPT" points at a pretend provider inside this test, so nothing is paid for:
@@ -665,7 +731,7 @@ await test('G1', 'Grader sign-in skips the one-time code', 'The grader passcode 
   const g = await graderStart(TEST_GRADER, '10.0.0.1', 'rowan.ellis');
   must(g.status === 200 && g.setCookie && !g.json.challenge, 'grader passcode did not sign in at once');
   must(g.json.user.name === 'Rowan Ellis' && g.json.user.role === 'auditor' && g.json.user.grader === true, 'grader was not signed in as the person picked');
-  for (const [name, role] of [['pablo.spencer', 'manager'], ['avery.brooks', 'advisor'], ['casey.morgan', 'admin'], ['vikram.cook', 'client']]) {
+  for (const [name, role] of [['pablo.spencer', 'manager'], ['avery.brooks', 'advisor'], ['casey.morgan', 'admin'], ['lorena.vargas', 'client'], ['vikram.cook', 'client']]) {
     const r = await graderStart(TEST_GRADER, '10.0.0.1', name);
     must(r.status === 200 && r.setCookie && r.json.user.role === role && r.json.user.grader === true, `grader as ${name} gave ${r.status} ${r.json?.user?.role}`);
     graderAs[role] = r.setCookie.split(';')[0];
@@ -675,14 +741,14 @@ await test('G1', 'Grader sign-in skips the one-time code', 'The grader passcode 
   grader = g.setCookie.split(';')[0];
   const me = await req(gsrv, 'GET', '/api/me', { cookie: grader });
   must(me.status === 200 && me.json.notice === BANNER, `banner text is: ${me.json?.notice}`);
-  must(me.json.grader.as === 'Rowan Ellis' && me.json.grader.guide.length === 5 && me.json.grader.guide.every((x) => x.who && x.what), 'the grader guide is missing');
+  must(me.json.grader.as === 'Rowan Ellis' && me.json.grader.guide.length === 6 && me.json.grader.guide.every((x) => x.who && x.what), 'the grader guide is missing');
   const demo = await graderStart(config.demoPasscode);
   must(demo.status === 200 && demo.json.challenge && !demo.setCookie, 'the demo passcode no longer asks for a one-time code');
   const plain = (await req(gsrv, 'GET', '/api/me', { cookie: await signIn(gsrv, 'rowan.ellis') })).json;
   must(plain.notice === null && plain.grader === null, 'a normal auditor got the grader banner');
   const log = (await req(gsrv, 'GET', '/api/audit', { cookie: grader })).json.entries.filter((e) => e.action === 'Grader signed in');
-  must(log.length === 5 && log.every((e) => e.grader === true && /One-time code skipped/.test(e.detail)) && log.some((e) => e.actor === 'rowan.ellis') && !JSON.stringify(log).includes(TEST_GRADER), 'grader sign-in missing from the audit log, or the passcode is in it');
-  return 'no GRADER_PASSCODE: 401; wrong passcode: "Wrong passcode."; grader passcode: signed in as the picked person in all 5 roles without a code, banner text exact, guide present, 5 audit entries; demo passcode still sends a code';
+  must(log.length === 6 && log.every((e) => e.grader === true && /One-time code skipped/.test(e.detail)) && log.some((e) => e.actor === 'rowan.ellis') && !JSON.stringify(log).includes(TEST_GRADER), 'grader sign-in missing from the audit log, or the passcode is in it');
+  return 'no GRADER_PASSCODE: 401; wrong passcode: "Wrong passcode."; grader passcode: signed in as the picked person in all 5 roles (both demo clients) without a code, banner text exact, guide present, 6 audit entries; demo passcode still sends a code';
 });
 
 await test('G2', 'The grader gets the picked person\'s rights and no more', 'As the auditor every changing request is refused (403), same as the real auditor; as a relationship manager the grader can act on that book but admin pages stay closed; as the admin AI connections open but client data stays closed', async () => {
@@ -719,6 +785,41 @@ await test('G2', 'The grader gets the picked person\'s rights and no more', 'As 
   must(await st('GET', '/api/admin/ai-connections', graderAs.admin) === 200 && await st('GET', '/api/clients', graderAs.admin) === 403, 'grader as the admin: AI connections closed or client data open');
   must(await st('GET', '/api/portal', graderAs.client) === 200 && await st('GET', '/api/clients', graderAs.client) === 403 && await st('GET', '/api/audit', graderAs.client) === 403, 'grader as the client: portal closed or staff pages open');
   return `${changes.length} changing requests × grader-as-auditor and auditor: all 403; offer still pending; ${rows.length} client rows, audit log and report readable; as RM: note saved, admin and portal 403; as advisor: offer readable, admin 403; as admin: AI connections open, clients 403; as client: portal open, staff pages 403`;
+});
+
+await test('G4', 'Reading notes and the product-or-advice label go to the grader only', "A grader session gets plain-word notes for the list, client, offers and offer pages, and every offer is labelled product or advice: Lorena Vargas's brokerage account is a product, Vikram Cook's advisor planning is advice; a normal session gets neither; the grader in a client portal is told which kind that client has and who approves it, with no score or expected value", async () => {
+  const me = (await req(gsrv, 'GET', '/api/me', { cookie: grader })).json.grader;
+  for (const k of ['list', 'client', 'offers', 'offer']) must(me.notes[k]?.title && me.notes[k].items.length >= 4 && me.notes[k].items.every((x) => x.length === 2 && x[0] && x[1].length > 30), `the ${k} note is missing or thin`);
+  must(/Lorena Vargas/.test(me.two_offers) && /Vikram Cook/.test(me.two_offers) && /Nikhil Bailey/.test(me.two_offers) && /Avery Brooks/.test(me.two_offers), 'the two-offers paragraph does not name both clients and both approvers');
+  must(me.kinds.product === 'Product' && me.kinds.advice === 'Advice' && /account/.test(me.kind_lines.product_rm) && /not an account/.test(me.kind_lines.advice_advisor), 'the product and advice labels are wrong');
+  const byUser = Object.fromEntries(me.guide.filter((x) => x.user).map((x) => [x.user, x.what]));
+  must(/product offer/.test(byUser['lorena.vargas']) && /Nikhil Bailey/.test(byUser['lorena.vargas']) && /advice offer/.test(byUser['vikram.cook']) && /Avery Brooks/.test(byUser['vikram.cook']), 'the guide does not tell the two demo clients apart');
+  // Every offer carries its kind for the grader: 13 advice, 6 products.
+  const rows = (await req(gsrv, 'GET', '/api/offers', { cookie: grader })).json.offers;
+  const kind = (id) => rows.find((r) => r.client_id === id)?.grader_kind;
+  const n = (k) => rows.filter((r) => r.grader_kind === k).length;
+  must(kind('C102470') === 'product' && kind('C123457') === 'advice' && n('product') === 6 && n('advice') === 13 && rows.length === 19, `kinds: Lorena ${kind('C102470')}, Vikram ${kind('C123457')}, ${n('product')} products, ${n('advice')} advice of ${rows.length}`);
+  must((await req(gsrv, 'GET', '/api/offers/C102470', { cookie: grader })).json.grader_kind === 'product' && (await req(gsrv, 'GET', '/api/offers/C123457', { cookie: grader })).json.grader_kind === 'advice', 'the offer page does not carry the kind');
+  // A normal session: no notes, no label, anywhere.
+  const rowan = await signIn(gsrv, 'rowan.ellis');
+  const plainRows = (await req(gsrv, 'GET', '/api/offers', { cookie: rowan })).json.offers;
+  must(plainRows.length === 19 && plainRows.every((r) => !('grader_kind' in r)) && !('grader_kind' in (await req(gsrv, 'GET', '/api/offers/C102470', { cookie: rowan })).json), 'a normal auditor got the grader label');
+  must((await req(gsrv, 'GET', '/api/me', { cookie: rowan })).json.grader === null, 'a normal auditor got the grader notes');
+  // Each role gets the notes for the pages it can open, no more.
+  const notesOf = async (cookie) => Object.keys((await req(gsrv, 'GET', '/api/me', { cookie })).json.grader.notes).sort().join();
+  must(await notesOf(graderAs.manager) === 'client,list,offer,offers' && await notesOf(graderAs.advisor) === 'offer,offers' && await notesOf(graderAs.admin) === '', 'notes do not follow the role');
+  // The grader inside a client portal: which kind of offer, who approves it. No score, no expected value, no new portal fields.
+  const here = async (username) => {
+    const c = (await graderStart(TEST_GRADER, '10.0.0.1', username)).setCookie.split(';')[0];
+    const g = (await req(gsrv, 'GET', '/api/me', { cookie: c })).json.grader;
+    must(Object.keys(g.notes).length === 0 && Object.keys(g.kind_lines).length === 0 && !/ev_usd|\$\d|points|score \d/i.test(g.here), `the portal line for ${username} carries staff figures`);
+    must(Object.keys((await req(gsrv, 'GET', '/api/portal', { cookie: c })).json).sort().join() === 'continued,first_name,language', `the portal view for ${username} grew`);
+    return g.here;
+  };
+  const lor = await here('lorena.vargas'), vik = await here('vikram.cook');
+  must(/Lorena Vargas/.test(lor) && /is a product, the "Northgate Account \(individual brokerage\)": a real account/.test(lor) && /after Nikhil Bailey approves/.test(lor), `Lorena's portal line: ${lor}`);
+  must(/Vikram Cook/.test(vik) && /is advice, "Concentrated stock planning with a Northgate advisor": a service, not an account/.test(vik) && /after Avery Brooks approves/.test(vik), `Vikram's portal line: ${vik}`);
+  return '4 page notes with plain-word terms; two-offers paragraph names both clients and approvers; 19 offers labelled: 6 products (Lorena), 13 advice (Vikram); normal auditor: no label, no notes; manager and auditor 4 notes, advisor 2, admin 0; in each client portal the grader reads the kind and the approver, no figures, portal view unchanged';
 });
 
 await test('G3', 'Five wrong tries lock the grader sign-in for 15 minutes', 'After 5 wrong passcodes from one address, the grader passcode is refused from that address (429); the demo passcode still works there; another address is not locked', async () => {

@@ -154,6 +154,7 @@
   .si-art .motion-toggle { font-size: 0; gap: 0; }
 }
 @media (forced-colors: active) { .who-card:has(input:checked), .who-chip:has(input:checked) span { outline: 2px solid Highlight; } }
-/* Eight staff sign-ins in two columns, then the client on its own full-width row */
+/* Eight staff sign-ins in two columns, then the two demo clients side by side */
 .who-grid .who-card { padding: 8px 10px; }
-.who-grid .who-client { grid-column: 1 / -1; margin-top: 4px; background: var(--mint); }
+/* Two demo clients share the last row: one with an advisor offer, one with an account offer. */
+.who-grid .who-client { margin-top: 4px; background: var(--mint); }

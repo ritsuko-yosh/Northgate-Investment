@@ -390,6 +390,21 @@ function offerWhy(o) {
   if (/no reason found/.test(o.why)) return 'No product offer: the data shows no reason to make one.';
   return `No product offer: ${o.why}.`;
 }
+// Product or advice? From the team's product catalogue (products.csv, account_type): a planning_service is advice
+// from a licensed person; every other product offered here is an account the client can open. Shown to graders only.
+const ADVICE_PRODUCTS = new Set(['NG_CONCENTRATED_STOCK_PLAN']);
+export function offerKind(id) {
+  const o = OFFERS.clients[id];
+  if (!o || o.kind !== 'offer') return null;
+  return ADVICE_PRODUCTS.has(o.product_id) ? 'advice' : 'product';
+}
+// The few facts the grader's guide needs about one demo client's offer. No scores, no expected value.
+export function offerBrief(id) {
+  const o = OFFERS.clients[id];
+  const c = clientById.get(id);
+  if (!o || o.kind !== 'offer' || !c) return null;
+  return { client_id: id, name: `${c.first_name} ${c.last_name}`, kind: offerKind(id), product_name: o.product_name, approver: approverOf(o), rm_id: o.rm_id, rm_name: o.rm_name };
+}
 // Who decides on this offer: 'advisor' when a licensed rep is required, else 'rm'.
 const approverOf = (o) => (o.kind !== 'offer' ? null : o.licensed_rep_required && o.licensed_rep_required !== 'none' ? 'advisor' : 'rm');
 function offerState(id) { return state.offers?.[id] || { status: 'pending', events: [] }; }
@@ -418,6 +433,7 @@ export function offerFor(user, id) {
   return {
     client_id: id, name: c ? `${c.first_name} ${c.last_name}` : null, rank: o.rank, rm_id: o.rm_id, rm_name: o.rm_name,
     kind: o.kind, chosen_offer_id: o.chosen_offer_id, offer_name: o.offer_name, product_name: o.product_name,
+    ...(user.grader ? { grader_kind: offerKind(id) } : {}),
     no_offer_reason: o.no_offer_reason, no_offer_label: NO_OFFER[o.no_offer_reason] || null,
     why_it_keeps_assets: o.why_it_keeps_assets,
     why: offerWhy(o), why_raw: o.why,
@@ -464,6 +480,7 @@ export function offerQueue(user) {
       approver: approverOf(o), licence_label: REP_LABEL[o.licensed_rep_required] || o.licensed_rep_required,
       can_decide: canDecideOffer(user, id), status: st.status, label: OFFER_STATUS[st.status],
       decided_by: st.events?.at(-1)?.by || null, decided_at: st.events?.at(-1)?.ts || null,
+      ...(user.grader ? { grader_kind: offerKind(id) } : {}),
     };
   }).sort((a, b) => order[a.status] - order[b.status] || a.rank - b.rank);
 }

@@ -9,6 +9,7 @@
     { "username": "avery.brooks", "name": "Avery Brooks", "role": "advisor", "referrals_from": ["RM018", "RM061", "RM017", "RM014"], "photo": "/assets/people/avery.jpg" },
     { "username": "rowan.ellis", "name": "Rowan Ellis", "role": "auditor", "photo": "/assets/people/rowan.jpg" },
     { "username": "casey.morgan", "name": "Casey Morgan", "role": "admin", "photo": "/assets/people/casey.jpg" },
-    { "username": "vikram.cook", "name": "Vikram Cook", "role": "client", "client_id": "C123457", "photo": "/assets/people/vikram.jpg" }
+    { "username": "vikram.cook", "name": "Vikram Cook", "role": "client", "client_id": "C123457", "photo": "/assets/people/vikram.jpg" },
+    { "username": "lorena.vargas", "name": "Lorena Vargas", "role": "client", "client_id": "C102470", "photo": "/assets/people/lorena.jpg" }
   ]
 }

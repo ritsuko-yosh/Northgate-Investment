@@ -981,4 +981,26 @@ html.rm .pt-site *, html.rm .pt-site *::before, html.rm .pt-site *::after { anim
 .grader-bar .gb-guide li.on { box-shadow: inset 0 0 0 2px var(--warn); }
 .grader-bar .gb-guide li b { font-weight: 700; }
 .grader-bar .gb-guide p { margin: 10px 0 2px; font-size: 13px; }
+/* Grader-only reading notes: one box added above a page (or inside the offer panel). Same amber as the grader bar,
+   so it reads as "for the grader", never as part of the product. Only a grader session receives them. */
+.grader-note { margin: 0 0 18px; padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); font: 500 13.5px/1.45 var(--ui); box-shadow: inset 0 0 0 1px rgba(122, 79, 0, .18); }
+.grader-note summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; list-style: none; font-weight: 700; }
+.grader-note summary::-webkit-details-marker { display: none; }
+.grader-note summary::after { content: "Show"; order: 2; margin-left: auto; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.grader-note[open] summary::after { content: "Hide"; }
+.grader-note summary:focus-visible { outline: 3px solid var(--digital); outline-offset: 3px; border-radius: 6px; }
+.grader-note .gb-tag { background: var(--warn); color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.grader-note .gn-lead { order: 3; flex: 1 1 100%; font-weight: 500; color: var(--ink); }
+.grader-note .gn-lead .pill { margin-right: 4px; }
+/* Flex, not grid: the last row stretches to the full width, so five terms never leave an empty cell. */
+.grader-note dl { margin: 12px 0 2px; display: flex; flex-wrap: wrap; gap: 8px; }
+.grader-note dl > div { flex: 1 1 210px; background: rgba(255, 255, 255, .66); border-radius: 10px; padding: 9px 12px; color: var(--ink); }
+.grader-note dt { font-weight: 700; margin-bottom: 2px; }
+.grader-note dd { margin: 0; color: var(--ink-2); }
+.panel.offer .grader-note { margin: 10px 0 14px; }
+.panel.offer .grader-note dl > div { flex-basis: 100%; }
+.pill.gk { background: #fff; color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
+.pill.gk-product { background: var(--warn); color: #fff; }
+@media print { .grader-note, .pill.gk { display: none; } }
+.grader-bar .gb-here { flex: 1 1 100%; margin: 0; font-weight: 500; color: var(--ink); }
 .grader-bar.pt-grader { position: static; margin: 0; border-radius: 0; padding: 10px clamp(16px, 4vw, 40px); box-shadow: none; }
